@@ -48,6 +48,7 @@ function New-StagedZip {
     Copy-Item (Join-Path $SourceDist "*") $stageDir -Recurse -Force -Exclude "data", "cache", "*.log", "private_save.json", "master_data.bin"
     Copy-Item (Join-Path $root "Play_GardenSandbox.bat") $stageDir -Force
     Copy-Item (Join-Path $root "Sync_Account_Scenes.bat") $stageDir -Force
+    Copy-Item (Join-Path $root "Update_GardenSandbox.bat") $stageDir -Force
     Copy-Item (Join-Path $root "README.md") $stageDir -Force
     Copy-Item (Join-Path $root "import_besthttp_scenes.py") $stageDir -Force
     Copy-Item (Join-Path $root "requirements.txt") $stageDir -Force

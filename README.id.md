@@ -65,6 +65,7 @@ Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `Gard
 4. **Klik 2x `Play_GardenSandbox.bat`:**
    - Menjalankan `private_server.exe`, melakukan Sync 1 saat startup, mengaktifkan `doorstop_config.ini`, dan membuka game dalam mode offline (dengan Sync 2 aktif).
    - Saat game ditutup, `Play_GardenSandbox.bat` otomatis mengembalikan `doorstop_config.ini` ke `enabled = false` agar kamu tetap bisa membuka game resmi secara normal.
+5. **Update ke versi baru:** Klik 2x **`Update_GardenSandbox.bat`** untuk mengunduh dan memasang rilis GitHub terbaru secara otomatis tanpa menghapus `data/`, `cache/`, atau `private_save.json`.
 
 ---
 
