@@ -48,6 +48,8 @@ Even if a new player has **zero characters** on their real account, `GardenSandb
 
 ## How to Install & Play (Step by Step)
 
+> **Requirements:** Windows 10/11 (x64). **No .NET installation is required** for the release zip (`private_server.exe` is self-contained).
+
 1. **Install BepInEx 6 (Unity IL2CPP win-x64):**
    - Download **`BepInEx-Unity.IL2CPP-win-x64`** from:
      https://builds.bepinex.dev/projects/bepinex_be
