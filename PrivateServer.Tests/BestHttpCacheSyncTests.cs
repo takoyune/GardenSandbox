@@ -100,6 +100,26 @@ public sealed class BestHttpCacheSyncTests : IDisposable
         Assert.False(summary.MasterDataImported);
     }
 
+    [Fact]
+    public void Sync_ExtractsRawMsgPackMasterData_WhenNotGzipped()
+    {
+        string bestHttpDir = Path.Combine(_tempDir, "BestHttpContent");
+        string scenesDir = Path.Combine(_tempDir, "episode_scenes");
+        string masterDest = Path.Combine(_tempDir, "master_data.bin");
+        Directory.CreateDirectory(Path.Combine(bestHttpDir, "m_raw"));
+
+        byte[] rawMaster = SerializeMsgPack(new object?[]
+        {
+            new byte[600_000],
+            "1796132288_1796155199",
+        });
+        File.WriteAllBytes(Path.Combine(bestHttpDir, "m_raw", "content.cache"), rawMaster);
+
+        BestHttpCacheSync.SyncSummary summary = BestHttpCacheSync.Sync(bestHttpDir, scenesDir, masterDest);
+        Assert.True(summary.MasterDataImported);
+        Assert.Equal(rawMaster, File.ReadAllBytes(masterDest));
+    }
+
     private static byte[] SerializeMsgPack(object? value) =>
         MessagePackSerializer.Serialize(
             value,

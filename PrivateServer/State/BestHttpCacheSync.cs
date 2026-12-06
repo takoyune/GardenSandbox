@@ -2,6 +2,7 @@ using System.Collections;
 using System.IO.Compression;
 using MessagePack;
 using MessagePack.Resolvers;
+using PrivateServer.Codec;
 
 namespace PrivateServer.State;
 
@@ -13,6 +14,9 @@ public static class BestHttpCacheSync
 {
     private static readonly MessagePackSerializerOptions MsgPackOptions =
         MessagePackSerializerOptions.Standard.WithResolver(ContractlessStandardResolver.Instance);
+
+    private static readonly MessagePackSerializerOptions CompressedMsgPackOptions =
+        ApiEnvelope.CompressedOptions;
 
     public sealed record SyncSummary(int ScenesImported, int ScenesSkipped, bool MasterDataImported);
 
@@ -51,14 +55,17 @@ public static class BestHttpCacheSync
             return new SyncSummary(0, 0, false);
         }
 
+        int scanned = 0;
         int imported = 0;
         int skipped = 0;
+        int masterCandidates = 0;
         bool needsMaster = !string.IsNullOrWhiteSpace(masterDataDestPath) && !File.Exists(masterDataDestPath);
         string? newestMasterCandidate = null;
         DateTime newestMasterTime = DateTime.MinValue;
 
         foreach (string cacheFile in Directory.EnumerateFiles(bestHttpContentDir, "content.cache", SearchOption.AllDirectories))
         {
+            scanned++;
             byte[] raw;
             try
             {
@@ -85,8 +92,9 @@ public static class BestHttpCacheSync
                 continue;
             }
 
-            if (needsMaster && IsGzippedMasterData(raw))
+            if (needsMaster && IsMasterData(raw))
             {
+                masterCandidates++;
                 DateTime mtime = File.GetLastWriteTimeUtc(cacheFile);
                 if (mtime >= newestMasterTime)
                 {
@@ -109,14 +117,13 @@ public static class BestHttpCacheSync
             masterImported = true;
         }
 
-        if (imported > 0 || masterImported)
-        {
-            logger?.LogInformation(
-                "[BestHttpCacheSync] Imported {ScenesImported} episode scene(s) (skipped {ScenesSkipped} existing), master_data.bin imported={MasterImported}",
-                imported,
-                skipped,
-                masterImported);
-        }
+        logger?.LogInformation(
+            "[BestHttpCacheSync] Scanned {Scanned} cache file(s), {MasterCandidates} master candidate(s); imported {ScenesImported} episode scene(s) (skipped {ScenesSkipped} existing), master_data.bin imported={MasterImported}",
+            scanned,
+            masterCandidates,
+            imported,
+            skipped,
+            masterImported);
 
         return new SyncSummary(imported, skipped, masterImported);
     }
@@ -166,6 +173,16 @@ public static class BestHttpCacheSync
         return sceneId;
     }
 
+    public static bool IsMasterData(byte[] raw)
+    {
+        if (raw.Length >= 500_000 && (raw[0] != 0x1F || raw[1] != 0x8B))
+        {
+            return IsDecodedMasterList(raw);
+        }
+
+        return IsGzippedMasterData(raw);
+    }
+
     public static bool IsGzippedMasterData(byte[] raw)
     {
         if (raw.Length < 1_000 || raw[0] != 0x1F || raw[1] != 0x8B)
@@ -185,9 +202,19 @@ public static class BestHttpCacheSync
                 return false;
             }
 
-            object? decoded = MessagePackSerializer.Deserialize<object?>(
-                decompressed,
-                MsgPackOptions);
+            return IsDecodedMasterList(decompressed);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsDecodedMasterList(byte[] payload)
+    {
+        try
+        {
+            object? decoded = MessagePackSerializer.Deserialize<object?>(payload, CompressedMsgPackOptions);
             return decoded is IList outer && outer.Count >= 2;
         }
         catch
