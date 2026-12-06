@@ -79,7 +79,7 @@ public class EndpointTests : IDisposable
         string backendUrl = result.GetProperty("backendUrl").GetString()!;
         Assert.StartsWith("http://", backendUrl, StringComparison.Ordinal);
         Assert.Equal(
-            $"{backendUrl}/cdn/production-public/65-22606938-62d5-4798-96d5-d9bf2e1bdce7/BundleAssets/",
+            $"{backendUrl}/cdn/production-public/65_1-ddae8445-04c1-4a63-bf4f-293e812dcdc6/BundleAssets/",
             result.GetProperty("assetsUrl").GetString());
         Assert.Equal(
             $"{backendUrl}/cdn/production-public/f99e9fcd-ac02-4eb2-9faa-4a32ba544f67/DirectAssets/",
