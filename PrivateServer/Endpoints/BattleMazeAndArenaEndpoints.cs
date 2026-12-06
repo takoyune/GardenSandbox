@@ -10,10 +10,12 @@ public static class BattleMazeAndArenaEndpoints
 {
     private sealed class ActiveMazeSession
     {
-        public long MazeLevelMasterId { get; set; }
+        public long MazeId { get; set; } = 1L;
+        public long MazeLevelMasterId { get; set; } = 10001L;
         public int CurrentStep { get; set; } = 1;
         public int TotalSteps { get; set; } = 5;
         public int OreAmount { get; set; } = 100;
+        public int Phase { get; set; } = 1; // 1=NoActiveMaze, 2=RouteSelection, 3=Battle
         public bool Active { get; set; }
     }
 
@@ -70,8 +72,8 @@ public static class BattleMazeAndArenaEndpoints
 
         app.MapPost("/api/maze/{mazeId:long}", (long mazeId, SaveStore saveStore) =>
         {
-            ActiveMazeSession session = MazeSessions.GetOrAdd(mazeId, _ => new ActiveMazeSession { MazeLevelMasterId = mazeId * 10000L + 1L });
-            return MsgPackResults.Ok(BuildMazeState(saveStore.GetProfile(), session, justFinished: false));
+            ActiveMazeSession session = MazeSessions.GetOrAdd(mazeId, _ => new ActiveMazeSession { MazeId = mazeId, MazeLevelMasterId = mazeId * 10000L + 1L });
+            return MsgPackResults.Ok(BuildMazeState(saveStore, saveStore.GetProfile(), session, justFinished: false));
         });
 
         app.MapPost("/api/maze/{mazeId:long}/start", async (long mazeId, HttpRequest req, SaveStore saveStore) =>
@@ -80,14 +82,16 @@ public static class BattleMazeAndArenaEndpoints
             int levelNum = body.Length > 1 ? (MsgPackResults.ToNullableInt(body[1]) ?? 1) : 1;
             ActiveMazeSession session = new()
             {
+                MazeId = mazeId,
                 MazeLevelMasterId = mazeId * 10000L + Math.Max(1, levelNum),
                 CurrentStep = 1,
                 TotalSteps = 5,
                 OreAmount = 150,
+                Phase = 2,
                 Active = true,
             };
             MazeSessions[mazeId] = session;
-            return MsgPackResults.Ok(BuildMazeState(saveStore.GetProfile(), session, justFinished: false));
+            return MsgPackResults.Ok(BuildMazeState(saveStore, saveStore.GetProfile(), session, justFinished: false));
         });
 
         app.MapPost("/api/maze/{mazeId:long}/command", async (long mazeId, HttpRequest req, SaveStore saveStore) =>
@@ -96,30 +100,33 @@ public static class BattleMazeAndArenaEndpoints
             object?[] cmd = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
             int cmdTag = cmd.Length > 0 ? (MsgPackResults.ToNullableInt(cmd[0]) ?? 1) : 1;
 
-            ActiveMazeSession session = MazeSessions.GetOrAdd(mazeId, _ => new ActiveMazeSession { MazeLevelMasterId = mazeId * 10000L + 1L, Active = true });
+            ActiveMazeSession session = MazeSessions.GetOrAdd(mazeId, _ => new ActiveMazeSession { MazeId = mazeId, MazeLevelMasterId = mazeId * 10000L + 1L, Phase = 2, Active = true });
             bool justFinished = false;
 
             // CancelExplorationCommand=6, RetrieveCommand=4 -> end active run cleanly
             if (cmdTag is 4 or 6)
             {
                 session.Active = false;
-                justFinished = true;
+                session.Phase = 1;
+                justFinished = cmdTag == 4;
             }
-            else if (cmdTag == 1) // GoNextCommand
+            else if (cmdTag is 0 or 1) // SelectOptionCommand or GoNextCommand
             {
                 if (session.CurrentStep >= session.TotalSteps)
                 {
                     session.Active = false;
+                    session.Phase = 1;
                     justFinished = true;
                 }
                 else
                 {
                     session.CurrentStep++;
                     session.OreAmount += 50;
+                    session.Phase = 2;
                 }
             }
 
-            return MsgPackResults.Ok(BuildMazeState(saveStore.GetProfile(), session, justFinished));
+            return MsgPackResults.Ok(BuildMazeState(saveStore, saveStore.GetProfile(), session, justFinished));
         });
 
         app.MapPost("/api/maze/{mazeId:long}/query", (long mazeId) =>
@@ -183,28 +190,46 @@ public static class BattleMazeAndArenaEndpoints
         };
     }
 
-    private static object?[] BuildMazeState(SaveProfile profile, ActiveMazeSession session, bool justFinished)
+    private static object?[] BuildMazeState(SaveStore saveStore, SaveProfile profile, ActiveMazeSession session, bool justFinished)
     {
-        int phase = session.Active ? 2 : 1; // MazePhases: NoActiveMaze=1, RouteSelection=2
-        object?[] phaseData = session.Active
-            ? new object?[]
+        int phase = session.Active ? session.Phase : 1; // 1=NoActiveMaze, 2=RouteSelection, 3=Battle
+        int battleRouteType = session.CurrentStep >= session.TotalSteps ? 3 : 1;
+        string battleAsset = saveStore.GetMazeRouteAssetId(battleRouteType, "101");
+        string restAsset = saveStore.GetMazeRouteAssetId(7, "201");
+        string bgAsset = saveStore.GetMazeBackgroundAssetId(session.MazeId);
+
+        object?[] phaseData = phase switch
+        {
+            3 => new object?[]
             {
-                2, // RouteSelectionPhaseData
+                3, // BattlePhaseData: [Events, IsSuccess, DebugData, ExceptionMessage]
+                new object?[]
+                {
+                    new object?[] { new object?[] { 8, new object?[] { 120, 1 } } },
+                    true,
+                    null,
+                    null,
+                },
+            },
+            2 => new object?[]
+            {
+                2, // RouteSelectionPhaseData: [Options, Steps]
                 new object?[]
                 {
                     new object?[]
                     {
-                        new object?[] { 1L, 1, null, false, Array.Empty<object?>() },
-                        new object?[] { 2L, 2, null, false, Array.Empty<object?>() },
+                        new object?[] { 1, battleRouteType, battleAsset, battleRouteType == 3 ? "Boss Battle" : "Battle", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() },
+                        new object?[] { 2, 7, restAsset, "Rest", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() },
                     },
-                    session.CurrentStep,
+                    Array.Empty<object?>(),
                 },
-            }
-            : new object?[]
+            },
+            _ => new object?[]
             {
                 1, // NoActiveMazePhaseData
                 new object?[] { false, Array.Empty<object?>(), Array.Empty<object?>(), Array.Empty<object?>(), justFinished },
-            };
+            },
+        };
 
         object?[][] mazeChars = profile.Characters
             .Take(5)
@@ -232,16 +257,16 @@ public static class BattleMazeAndArenaEndpoints
             phase,
             phaseData,
             session.OreAmount,
-            "1",
-            "1",
-            Array.Empty<object?>(),
-            Array.Empty<object?>(),
+            bgAsset,
+            null,
+            Array.Empty<object?>(), // PlayerModifiers
+            Array.Empty<object?>(), // EnemyModifiers
             mazeChars,
-            Array.Empty<object?>(),
-            Array.Empty<object?>(),
+            Array.Empty<object?>(), // PlayerModifiers
+            Array.Empty<object?>(), // EnemyModifiers
             new object?[] { session.CurrentStep, session.TotalSteps }, // MazeProgress
-            Array.Empty<object?>(),
-            Array.Empty<object?>(),
+            Array.Empty<object?>(), // PlayerModifiers
+            Array.Empty<object?>(), // EnemyModifiers
         };
     }
 

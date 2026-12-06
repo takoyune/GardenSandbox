@@ -45,6 +45,8 @@ public sealed class SaveStore
     private readonly List<(long EffectId, long GearMasterId, float EffectValue, int Rank)> _moduleGearEffects = new();
     private readonly Dictionary<long, (long EffectId, long GearMasterId, float EffectValue, int Rank)> _moduleGearEffectById = new();
     private readonly Dictionary<long, (long ExchangeMasterId, int ThingType, long ThingId, int ThingQuantity)> _exchangeThingsById = new();
+    private readonly Dictionary<long, string> _mazeBackgroundById = new();
+    private readonly Dictionary<int, string> _mazeRouteAssetByType = new();
     private readonly Dictionary<long, List<(int Order, long EffectMasterId, long ItemMasterId, bool IsLocked, string Title, int EffectType, float EffectValue, int Rank)>> _pendingModuleGears = new();
     private SaveProfile _profile;
 
@@ -646,6 +648,7 @@ public sealed class SaveStore
                 if (masterPkg is not null &&
                     (NeedsMasterHydration(loaded) ||
                      loaded.Items.Any(i => i.Stock <= 999_999L) ||
+                     loaded.User.PlayerRank == 50 ||
                      !string.Equals(loaded.MasterDataVersion, masterPkg.Version, StringComparison.Ordinal)))
                 {
                     loaded.MasterDataVersion = masterPkg.Version;
@@ -739,6 +742,24 @@ public sealed class SaveStore
                 var entryTuple = (effectId, gearMasterId, effectValue, rank);
                 _moduleGearEffects.Add(entryTuple);
                 _moduleGearEffectById[effectId] = entryTuple;
+            }
+            else if (tag == UnlockAllBuilder.MasterMazeTag && row.Count >= 2 && row[0] is not null)
+            {
+                long mazeId = Convert.ToInt64(row[0]);
+                string? bg = row[1]?.ToString();
+                if (!string.IsNullOrWhiteSpace(bg))
+                {
+                    _mazeBackgroundById[mazeId] = bg;
+                }
+            }
+            else if (tag == 191 && row.Count >= 4 && row[1] is not null)
+            {
+                int routeType = Convert.ToInt32(row[1]);
+                string? assetId = row[3]?.ToString();
+                if (!string.IsNullOrWhiteSpace(assetId) && !_mazeRouteAssetByType.ContainsKey(routeType))
+                {
+                    _mazeRouteAssetByType[routeType] = assetId;
+                }
             }
             else if (tag == UnlockAllBuilder.MasterExchangeThingTag && row.Count >= 16 && row[0] is not null && row[1] is not null)
             {
@@ -1080,6 +1101,12 @@ public sealed class SaveStore
             _ => ("HP Boost", 3, 450.0f, 2),
         };
     }
+
+    public string GetMazeBackgroundAssetId(long mazeId) =>
+        _mazeBackgroundById.TryGetValue(mazeId, out string? bg) ? bg : "60010";
+
+    public string GetMazeRouteAssetId(int routeType, string fallback = "101") =>
+        _mazeRouteAssetByType.TryGetValue(routeType, out string? asset) ? asset : fallback;
 
     public bool TryGetExchangeThingMaster(
         long exchangeThingMasterId,
