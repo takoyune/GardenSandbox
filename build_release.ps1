@@ -1,23 +1,31 @@
 param(
     [string]$Configuration = "Release",
-    [string]$OutZip = ""
+    [string]$OutZip = "",
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
+$csprojPath = Join-Path $root "PrivateServer\PrivateServer.csproj"
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    [xml]$csproj = Get-Content $csprojPath
+    $Version = ($csproj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "1.0.0" }
+}
 $distDir = Join-Path $root "dist"
 $releaseDir = Join-Path $root "release"
 if ([string]::IsNullOrWhiteSpace($OutZip)) {
     $OutZip = Join-Path $releaseDir "GardenSandbox-win-x64.zip"
 }
 
+Write-Host "Building GardenSandbox v$Version ($Configuration)..."
 Write-Host "[1/4] Running PrivateServer.Tests..."
 dotnet test (Join-Path $root "PrivateServer.sln") --no-restore
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "[2/4] Publishing PrivateServer ($Configuration)..."
+Write-Host "[2/4] Publishing PrivateServer v$Version ($Configuration)..."
 if (Test-Path $distDir) { Remove-Item $distDir -Recurse -Force }
-dotnet publish (Join-Path $root "PrivateServer\PrivateServer.csproj") -c $Configuration -o $distDir --no-restore
+dotnet publish $csprojPath -c $Configuration -o $distDir -p:Version=$Version --no-restore
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "[3/4] Staging release files..."

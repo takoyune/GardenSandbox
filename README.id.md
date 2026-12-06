@@ -53,7 +53,7 @@ Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `Gard
      https://builds.bepinex.dev/projects/bepinex_be
    - Ekstrak ke folder game kamu (tempat `muv_luv_girlsgardenx_cl.exe` berada).
 2. **Install GardenSandbox:**
-   - Unduh **`GardenSandbox-win-x64.zip`** dari [Releases](https://github.com/takoyune/GardenSandbox/releases) dan ekstrak ke folder game yang **sama**.
+   - Unduh **`GardenSandbox-win-x64.zip`** dari [Releases](https://github.com/takoyune/GardenSandbox/releases/latest) dan ekstrak ke folder game yang **sama**.
 3. **Jalankan game resmi minimal 1 kali** agar `master_data.bin` tersimpan di cache lokal.
 4. **Klik 2x `Play_GardenSandbox.bat`:**
    - Menjalankan `private_server.exe`, melakukan Sync 1 saat startup, mengaktifkan `doorstop_config.ini`, dan membuka game dalam mode offline (dengan Sync 2 aktif).

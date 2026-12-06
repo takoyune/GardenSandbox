@@ -137,7 +137,8 @@ sealed class OverwriteFileLoggerProvider : ILoggerProvider
 
             var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
             _writer = new StreamWriter(fs) { AutoFlush = true };
-            _writer.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] === PrivateServer started ===");
+            string ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.1";
+            _writer.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] === PrivateServer v{ver} started ===");
         }
         catch (IOException)
         {
