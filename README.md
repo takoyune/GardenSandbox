@@ -65,6 +65,7 @@ Even if a new player has **zero characters** on their real account, `GardenSandb
 4. **Double-click `Play_GardenSandbox.bat`:**
    - Starts `private_server.exe`, runs Sync 1 on startup, enables `doorstop_config.ini`, and launches the game offline (with Sync 2 active for any uncached episodes).
    - When you close the game, `Play_GardenSandbox.bat` restores `doorstop_config.ini` (`enabled = false`) so you can still launch the official client normally.
+5. **Updating later:** Double-click **`Update_GardenSandbox.bat`** to automatically download and apply the latest GitHub release without losing your `data/`, `cache/`, or `private_save.json`.
 
 ---
 
