@@ -84,6 +84,19 @@ Ingin membantu melengkapi Memory (`40*`) dan Special Memory (`50*`) yang belum a
 
 ---
 
+## Troubleshooting
+
+- **`Start-Process : The operation was canceled by the user` / "Windows protected your PC" (SmartScreen):**
+  Windows menandai file hasil ekstrak `.zip` unduhan dari internet (`Zone.Identifier`).
+  1. Klik kanan file `.zip` (atau `private_server.exe`) → **Properties** → centang **Unblock** → **OK**, **atau** jalankan perintah PowerShell ini di folder game kamu:
+     ```powershell
+     Get-ChildItem "<GameFolder>" -Recurse | Unblock-File
+     ```
+  2. Jika SmartScreen masih muncul, klik **More info → Run anyway**.
+  3. Jika Windows Defender / antivirus memblokir `private_server.exe`, tambahkan folder game ke pengecualian (exclusions) atau coba `GardenSandbox-win-x64-dotnet10.zip`.
+
+---
+
 ## Build dari Source
 
 Membutuhkan **.NET 10 SDK**:

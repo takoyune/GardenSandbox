@@ -84,6 +84,19 @@ Want to help complete the missing Memory (`40*`) and Special Memory (`50*`) scen
 
 ---
 
+## Troubleshooting
+
+- **`Start-Process : The operation was canceled by the user` / "Windows protected your PC" (SmartScreen):**
+  Windows marks files extracted from a downloaded `.zip` as coming from the internet (`Zone.Identifier`).
+  1. Right-click the `.zip` (or `private_server.exe`) → **Properties** → check **Unblock** → **OK**, **or** run this in PowerShell inside your game folder:
+     ```powershell
+     Get-ChildItem "<GameFolder>" -Recurse | Unblock-File
+     ```
+  2. If Windows SmartScreen still appears, click **More info → Run anyway**.
+  3. If Windows Defender / antivirus blocks `private_server.exe`, add your game folder to exclusions or try `GardenSandbox-win-x64-dotnet10.zip`.
+
+---
+
 ## Building from Source
 
 Requires **.NET 10 SDK**:
