@@ -114,22 +114,30 @@ public static class EconomyAndActivityEndpoints
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             int qty = Math.Max(1, body.Length > 0 ? (MsgPackResults.ToNullableInt(body[0]) ?? 1) : 1);
             long thingId = mExchangeThingId ?? 10001L;
-            saveStore.UpdateProfile(p =>
+            saveStore.TryGetExchangeThingMaster(thingId, out long exchangeMasterId, out int rewardType, out long rewardId, out int rewardUnitQty);
+
+            ExchangeThingRecord updated = saveStore.UpdateProfile(p =>
             {
                 int idx = p.ExchangeThings.FindIndex(e => e.ExchangeThingMasterId == thingId);
                 if (idx >= 0)
                 {
                     ExchangeThingRecord e = p.ExchangeThings[idx];
-                    p.ExchangeThings[idx] = e with { Quantity = e.Quantity + qty };
+                    ExchangeThingRecord next = e with { Quantity = e.Quantity + qty };
+                    p.ExchangeThings[idx] = next;
+                    return next;
                 }
-                else
-                {
-                    long nextId = p.ExchangeThings.Count > 0 ? p.ExchangeThings.Max(e => e.Id) + 1 : 325001L;
-                    p.ExchangeThings.Add(new ExchangeThingRecord(nextId, thingId / 10L, thingId, qty));
-                }
-                return true;
+
+                long nextId = p.ExchangeThings.Count > 0 ? p.ExchangeThings.Max(e => e.Id) + 1 : 325001L;
+                var created = new ExchangeThingRecord(nextId, exchangeMasterId, thingId, qty);
+                p.ExchangeThings.Add(created);
+                return created;
             });
-            return MsgPackResults.Ok(new object?[] { MsgPackResults.ReceivedThing(1, thingId, qty) });
+
+            object?[] present = new object?[]
+            {
+                new object?[] { 81, new object?[] { updated.Id, updated.ExchangeMasterId, updated.ExchangeThingMasterId, updated.Quantity } },
+            };
+            return MsgPackResults.Ok(new object?[] { MsgPackResults.ReceivedThing(rewardType, rewardId, rewardUnitQty * qty) }, present: present);
         });
 
         app.MapPost("/api/exchange/manualReset", (long? mExchangeId) =>

@@ -254,6 +254,10 @@ public class InteractiveEndpointTests : IDisposable
 
             HttpResponseMessage exResp = await PostMsgPackAsync(client, "/api/exchange/exchangeThing?mExchangeThingId=10001", new object?[] { 2 });
             exResp.EnsureSuccessStatusCode();
+            var exEnv = ApiEnvelope.Decode<object?[]>(await exResp.Content.ReadAsByteArrayAsync());
+            Assert.NotNull(exEnv.Result);
+            Assert.Single(exEnv.Result);
+            Assert.NotNull(exEnv.Present);
 
             long sampleItemId = factory.Services.GetRequiredService<SaveStore>().GetProfile().Items[0].ItemMasterId;
             long beforeStock = factory.Services.GetRequiredService<SaveStore>().GetProfile().Items[0].Stock;
