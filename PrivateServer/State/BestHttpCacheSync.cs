@@ -201,7 +201,7 @@ public static class BestHttpCacheSync
         object? decoded;
         try
         {
-            decoded = MessagePackSerializer.Deserialize<object?>(raw, MsgPackOptions);
+            decoded = MessagePackSerializer.Deserialize<object?>(raw, CompressedMsgPackOptions);
         }
         catch
         {

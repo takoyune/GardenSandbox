@@ -120,6 +120,22 @@ public sealed class BestHttpCacheSyncTests : IDisposable
         Assert.Equal(rawMaster, File.ReadAllBytes(masterDest));
     }
 
+    [Fact]
+    public void TryValidateSceneBin_AcceptsGzippedLz4BlockArrayScene()
+    {
+        byte[] lz4Scene = MessagePackSerializer.Serialize(
+            new object?[]
+            {
+                new object?[] { 1, 40009502L, null, null, "{\"Phrase\":{\"Text\":\"Olga & Nadja\"}}" },
+            },
+            PrivateServer.Codec.ApiEnvelope.CompressedOptions);
+        byte[] gzScene = GzipCompress(lz4Scene);
+
+        bool ok = BestHttpCacheSync.TryValidateSceneBin(gzScene, 40009502L, out string reason);
+        Assert.True(ok, reason);
+        Assert.False(BestHttpCacheSync.TryValidateSceneBin(gzScene, 40009501L, out _));
+    }
+
     private static byte[] SerializeMsgPack(object? value) =>
         MessagePackSerializer.Serialize(
             value,
