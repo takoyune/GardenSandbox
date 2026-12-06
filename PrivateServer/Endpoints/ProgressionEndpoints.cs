@@ -24,8 +24,9 @@ public static class ProgressionEndpoints
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             object?[] editParties = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
-            saveStore.UpdateProfile(p =>
+            object?[] present = saveStore.UpdateProfile(p =>
             {
+                var updated = new List<object?>();
                 foreach (object? entry in editParties)
                 {
                     object?[] partyEdit = MsgPackResults.ToArray(entry);
@@ -33,36 +34,36 @@ public static class ProgressionEndpoints
                     object?[] slots = partyEdit.Length > 1 ? MsgPackResults.ToArray(partyEdit[1]) : Array.Empty<object?>();
                     if (partyId is long pid)
                     {
-                        ApplyPartySlots(p, pid, slots, updateCharacters: true, updateMemories: true);
+                        updated.AddRange(ApplyPartySlots(p, pid, slots, updateCharacters: true, updateMemories: true));
                     }
                 }
-                return true;
+                return updated.ToArray();
             });
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/party/{partyId:long}", async (long partyId, HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             object?[] slots = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
-            saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: true, updateMemories: true));
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            object?[] present = saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: true, updateMemories: true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/party/{partyId:long}/characters", async (long partyId, HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             object?[] slots = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
-            saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: true, updateMemories: false));
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            object?[] present = saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: true, updateMemories: false));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/party/{partyId:long}/memories", async (long partyId, HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             object?[] slots = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
-            saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: false, updateMemories: true));
-            return MsgPackResults.Ok(MsgPackResults.Bool(true));
+            object?[] present = saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: false, updateMemories: true));
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/party/{partyId:long}/name", (long partyId, string? name, SaveStore saveStore) =>
@@ -526,8 +527,9 @@ public static class ProgressionEndpoints
         });
     }
 
-    private static bool ApplyPartySlots(SaveProfile p, long partyId, object?[] slots, bool updateCharacters, bool updateMemories)
+    private static object?[] ApplyPartySlots(SaveProfile p, long partyId, object?[] slots, bool updateCharacters, bool updateMemories)
     {
+        var updated = new List<object?>();
         foreach (object? rawSlot in slots)
         {
             object?[] slot = MsgPackResults.ToArray(rawSlot);
@@ -548,32 +550,40 @@ public static class ProgressionEndpoints
             if (updateCharacters)
             {
                 int idx = p.PartyCharacters.FindIndex(pc => pc.PartyId == partyId && pc.Position == pos);
+                PartyCharacterRecord pc;
                 if (idx >= 0)
                 {
-                    p.PartyCharacters[idx] = p.PartyCharacters[idx] with { CharacterId = charId, TrialPartyCharacterMasterId = trialId };
+                    pc = p.PartyCharacters[idx] with { CharacterId = charId, TrialPartyCharacterMasterId = trialId };
+                    p.PartyCharacters[idx] = pc;
                 }
                 else
                 {
                     long nextId = p.PartyCharacters.Count > 0 ? p.PartyCharacters.Max(x => x.Id) + 1 : 300001L;
-                    p.PartyCharacters.Add(new PartyCharacterRecord(nextId, partyId, pos, charId, trialId));
+                    pc = new PartyCharacterRecord(nextId, partyId, pos, charId, trialId);
+                    p.PartyCharacters.Add(pc);
                 }
+                updated.Add(new object?[] { 69, new object?[] { pc.Id, pc.PartyId, pc.Position, null, pc.CharacterId, pc.TrialPartyCharacterMasterId } });
             }
 
             if (updateMemories)
             {
                 int idx = p.PartyMemories.FindIndex(pm => pm.PartyId == partyId && pm.Position == pos);
+                PartyMemoryRecord pm;
                 if (idx >= 0)
                 {
-                    p.PartyMemories[idx] = p.PartyMemories[idx] with { MemoryId = memId };
+                    pm = p.PartyMemories[idx] with { MemoryId = memId };
+                    p.PartyMemories[idx] = pm;
                 }
                 else
                 {
                     long nextId = p.PartyMemories.Count > 0 ? p.PartyMemories.Max(x => x.Id) + 1 : 400001L;
-                    p.PartyMemories.Add(new PartyMemoryRecord(nextId, partyId, pos, memId));
+                    pm = new PartyMemoryRecord(nextId, partyId, pos, memId);
+                    p.PartyMemories.Add(pm);
                 }
+                updated.Add(new object?[] { 70, new object?[] { pm.Id, pm.PartyId, pm.Position, pm.MemoryId } });
             }
         }
-        return true;
+        return updated.ToArray();
     }
 
     private static void UpdateCharacterLevel(SaveProfile p, long charId, int targetLevel)

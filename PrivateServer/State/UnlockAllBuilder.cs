@@ -9,6 +9,7 @@ namespace PrivateServer.State;
 /// </summary>
 public static class UnlockAllBuilder
 {
+    public const int MasterPlayerRankTag = 2;
     public const int MasterEpisodeTag = 8;
     public const int MasterItemTag = 17;
     public const int MasterHomeBackgroundTag = 19;
@@ -102,6 +103,10 @@ public static class UnlockAllBuilder
         PopulateTacticState(profile, collector.IdLists[MasterTacticTag], collector.TacticCycleGroupsByTactic, nowUtc);
         PopulateShopAndExchange(profile, collector.ShopProducts, collector.ExchangeThings, nowUtc);
         PopulateMissionsAndBonuses(profile, collector, nowUtc);
+        if (collector.MaxPlayerRank > profile.User.PlayerRank)
+        {
+            profile.User.PlayerRank = collector.MaxPlayerRank;
+        }
         PopulateBaseAndSpot(profile, collector);
     }
 
@@ -122,6 +127,7 @@ public static class UnlockAllBuilder
         public List<(long Id, int Category)> ShopProducts { get; } = new();
         public Dictionary<long, SortedSet<int>> TacticCycleGroupsByTactic { get; } = new();
         public Dictionary<int, List<long>> ModulesByType { get; } = new();
+        public int MaxPlayerRank { get; set; }
     }
 
     private static MasterCollection CollectMasterData(SaveProfile profile, IReadOnlyList<object?> masterObjects)
@@ -204,6 +210,13 @@ public static class UnlockAllBuilder
     {
         switch (tag)
         {
+            case MasterPlayerRankTag:
+                if (TryReadInt(rowObj, 1, "Rank", out int rank) && rank > c.MaxPlayerRank)
+                {
+                    c.MaxPlayerRank = rank;
+                }
+                break;
+
             case MasterCharacterTag:
                 ReadMasterCharacter(rowObj, profile, seenCharacters, seenBases);
                 break;
