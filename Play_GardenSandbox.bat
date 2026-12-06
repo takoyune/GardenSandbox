@@ -38,11 +38,18 @@ start "GardenSandbox" /min "%~dp0private_server.exe" --urls http://127.0.0.1:505
 
 echo Waiting 2 seconds for port 5055...
 timeout /t 2 /nobreak >nul
+tasklist /FI "IMAGENAME eq private_server.exe" 2>nul | find /I "private_server.exe" >nul
+if errorlevel 1 (
+    echo [ERROR] private_server.exe failed to stay running. Check private_server.log for details.
+    pause
+    exit /b 1
+)
 
 echo Enabling BepInEx Doorstop for GardenSandbox launch...
 powershell -NoProfile -Command "(Get-Content 'doorstop_config.ini') -replace '^enabled\s*=\s*false','enabled = true' | Set-Content 'doorstop_config.ini'"
 
 echo Launching muv_luv_girlsgardenx_cl.exe --private-server...
+echo (Note: First launch or after a game update takes 1-3 minutes while BepInEx generates interop files before the game window appears.)
 start "" /wait "%~dp0muv_luv_girlsgardenx_cl.exe" --private-server
 
 echo Game exited. Restoring stock doorstop_config.ini (enabled = false) and stopping private_server.exe...
