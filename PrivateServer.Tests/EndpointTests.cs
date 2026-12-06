@@ -215,6 +215,22 @@ public class EndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task EpisodeScenes_GzippedLocalBin_SetsGzipContentEncoding()
+    {
+        string sceneDir = Path.Combine(_tempDir, "cache", "episode_scenes");
+        Directory.CreateDirectory(sceneDir);
+        byte[] gzipSceneBytes = { 0x1F, 0x8B, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00 };
+        await File.WriteAllBytesAsync(Path.Combine(sceneDir, "40009502.bin"), gzipSceneBytes);
+
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        HttpResponseMessage cdnResp = await client.GetAsync("/cdn/production-private/local/scenes/40009502.bin");
+        cdnResp.EnsureSuccessStatusCode();
+        Assert.Contains("gzip", cdnResp.Content.Headers.ContentEncoding);
+    }
+
+    [Fact]
     public async Task EpisodeScenes_DownloadsFromCommunityBaseUrl_AndCachesLocally()
     {
         int calls = 0;

@@ -417,14 +417,38 @@ public static class ProgressionEndpoints
             return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
-        app.MapPost("/api/modules/gears/customAndLockSetting", () =>
-            MsgPackResults.Ok(CreateSyntheticModuleGears()));
+        app.MapPost("/api/modules/gears/customAndLockSetting", async (HttpRequest req, SaveStore saveStore) =>
+        {
+            object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
+            long moduleId = body.Length > 0 ? MsgPackResults.ToNullableLong(body[0]) ?? 0L : 0L;
+            long itemMasterId = body.Length > 1 ? MsgPackResults.ToNullableLong(body[1]) ?? 1L : 1L;
+            var lockIds = new List<long>();
+            if (body.Length > 2 && body[2] is System.Collections.IEnumerable seq && body[2] is not string)
+            {
+                foreach (object? item in seq)
+                {
+                    if (MsgPackResults.ToNullableLong(item) is long id)
+                    {
+                        lockIds.Add(id);
+                    }
+                }
+            }
 
-        app.MapPost("/api/modules/{moduleId:long}/gears/custom", (long moduleId, long? moduleGearItemMasterId) =>
-            MsgPackResults.Ok(CreateSyntheticModuleGears()));
+            object?[] results = saveStore.RollModuleGears(moduleId, itemMasterId, lockIds);
+            return MsgPackResults.Ok(results);
+        });
 
-        app.MapPost("/api/modules/{uModuleId:long}/gears/accept", (long uModuleId) =>
-            MsgPackResults.Ok(MsgPackResults.Bool(true)));
+        app.MapPost("/api/modules/{moduleId:long}/gears/custom", (long moduleId, long? moduleGearItemMasterId, SaveStore saveStore) =>
+        {
+            object?[] results = saveStore.RollModuleGears(moduleId, moduleGearItemMasterId ?? 1L, null);
+            return MsgPackResults.Ok(results);
+        });
+
+        app.MapPost("/api/modules/{uModuleId:long}/gears/accept", (long uModuleId, SaveStore saveStore) =>
+        {
+            object?[] present = saveStore.AcceptModuleGears(uModuleId);
+            return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
+        });
     }
 
     private static void MapProfileCosmeticEndpoints(IEndpointRouteBuilder app)
@@ -574,12 +598,4 @@ public static class ProgressionEndpoints
             p.Items[idx] = item with { Stock = Math.Max(0, item.Stock - qty) };
         }
     }
-
-    private static object?[] CreateSyntheticModuleGears() =>
-        new object?[]
-        {
-            new object?[] { 1, "ATK Boost", 1, 120.0f, 3 },
-            new object?[] { 2, "CRIT Rate", 2, 4.5f, 3 },
-            new object?[] { 3, "HP Boost", 3, 450.0f, 2 },
-        };
 }

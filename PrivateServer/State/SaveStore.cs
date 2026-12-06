@@ -41,6 +41,10 @@ public sealed class SaveStore
     private readonly Dictionary<long, List<long>> _gachaDetailsByGachaId = new();
     private readonly Dictionary<long, int> _gachaRollCountByDetailId = new();
     private readonly Dictionary<long, List<(long CharacterMasterId, float Probability)>> _selectableWishByDetailId = new();
+    private readonly Dictionary<long, (string Title, int EffectType)> _moduleGearMasters = new();
+    private readonly List<(long EffectId, long GearMasterId, float EffectValue, int Rank)> _moduleGearEffects = new();
+    private readonly Dictionary<long, (long EffectId, long GearMasterId, float EffectValue, int Rank)> _moduleGearEffectById = new();
+    private readonly Dictionary<long, List<(int Order, long EffectMasterId, long ItemMasterId, bool IsLocked, string Title, int EffectType, float EffectValue, int Rank)>> _pendingModuleGears = new();
     private SaveProfile _profile;
 
     public SaveStore(string savePath, string? masterDataPath = null)
@@ -229,6 +233,12 @@ public sealed class SaveStore
         {
             // Module (tag 225): [Id, CharacterId, ModuleMasterId, Tier, Level]
             AddTagged(objects, 225, mod.Id, mod.CharacterId, mod.ModuleMasterId, mod.Tier, mod.Level);
+        }
+
+        foreach (ModuleGearRecord gear in _profile.ModuleGears)
+        {
+            // ModuleGear (tag 226): [Id, ModuleId, Order, IsLocked, ModuleGearEffectMasterId, ModuleGearItemMasterId]
+            AddTagged(objects, 226, gear.Id, gear.ModuleId, gear.Order, gear.IsLocked, gear.ModuleGearEffectMasterId, gear.ModuleGearItemMasterId);
         }
 
         foreach (LocationClearRecord loc in _profile.Locations)
@@ -634,6 +644,7 @@ public sealed class SaveStore
 
                 if (masterPkg is not null &&
                     (NeedsMasterHydration(loaded) ||
+                     loaded.Items.Any(i => i.Stock <= 999_999L) ||
                      !string.Equals(loaded.MasterDataVersion, masterPkg.Version, StringComparison.Ordinal)))
                 {
                     loaded.MasterDataVersion = masterPkg.Version;
@@ -710,6 +721,23 @@ public sealed class SaveStore
                 {
                     _gachaRollCountByDetailId[detailId] = Math.Clamp(Convert.ToInt32(row[4]), 1, 10);
                 }
+            }
+            else if (tag == 222 && row.Count >= 3 && row[0] is not null)
+            {
+                long gearMasterId = Convert.ToInt64(row[0]);
+                string title = row[1]?.ToString() ?? "Gear";
+                int effectType = row[2] is not null ? Convert.ToInt32(row[2]) : 1;
+                _moduleGearMasters[gearMasterId] = (title, effectType);
+            }
+            else if (tag == 223 && row.Count >= 4 && row[0] is not null && row[1] is not null)
+            {
+                long effectId = Convert.ToInt64(row[0]);
+                long gearMasterId = Convert.ToInt64(row[1]);
+                float effectValue = row[2] is not null ? Convert.ToSingle(row[2]) : 0f;
+                int rank = row[3] is not null ? Convert.ToInt32(row[3]) : 1;
+                var entryTuple = (effectId, gearMasterId, effectValue, rank);
+                _moduleGearEffects.Add(entryTuple);
+                _moduleGearEffectById[effectId] = entryTuple;
             }
             else if (tag == 149 && row.Count >= 3 && row[1] is not null && row[2] is System.Collections.IList boxes)
             {
@@ -834,6 +862,7 @@ public sealed class SaveStore
         profile.Actuators ??= new List<ActuatorRecord>();
         profile.CharacterSkills ??= new List<CharacterSkillRecord>();
         profile.Modules ??= new List<ModuleRecord>();
+        profile.ModuleGears ??= new List<ModuleGearRecord>();
         profile.TypeEquipments ??= new List<TypeEquipmentRecord>();
         profile.MiningBonuses ??= new List<MiningBonusRecord>();
         profile.MazeBonuses ??= new List<MazeBonusRecord>();
@@ -896,6 +925,150 @@ public sealed class SaveStore
         }
 
         return stripped;
+    }
+
+    public object?[] RollModuleGears(long moduleId, long moduleGearItemMasterId, IReadOnlyCollection<long>? lockGearIds)
+    {
+        lock (_sync)
+        {
+            HashSet<long>? lockSet = lockGearIds is not null ? new HashSet<long>(lockGearIds) : null;
+            bool lockChanged = false;
+            var existingByOrder = new Dictionary<int, ModuleGearRecord>();
+
+            for (int i = 0; i < _profile.ModuleGears.Count; i++)
+            {
+                ModuleGearRecord g = _profile.ModuleGears[i];
+                if (g.ModuleId != moduleId)
+                {
+                    continue;
+                }
+
+                if (lockSet is not null)
+                {
+                    bool shouldLock = lockSet.Contains(g.Id);
+                    if (g.IsLocked != shouldLock)
+                    {
+                        g = g with { IsLocked = shouldLock };
+                        _profile.ModuleGears[i] = g;
+                        lockChanged = true;
+                    }
+                }
+
+                existingByOrder[g.Order] = g;
+            }
+
+            if (lockChanged)
+            {
+                SaveToDiskLocked();
+            }
+
+            var pending = new List<(int Order, long EffectMasterId, long ItemMasterId, bool IsLocked, string Title, int EffectType, float EffectValue, int Rank)>(3);
+            var results = new object?[3];
+            long fallbackEffectId = _moduleGearEffects.Count > 0 ? _moduleGearEffects[0].EffectId : 1L;
+
+            for (int order = 1; order <= 3; order++)
+            {
+                if (existingByOrder.TryGetValue(order, out ModuleGearRecord? existing) && existing.IsLocked)
+                {
+                    (string title, int effectType, float effectValue, int rank) = DescribeGearEffect(existing.ModuleGearEffectMasterId, order);
+                    pending.Add((order, existing.ModuleGearEffectMasterId, existing.ModuleGearItemMasterId, true, title, effectType, effectValue, rank));
+                    results[order - 1] = new object?[] { order, title, effectType, effectValue, rank };
+                    continue;
+                }
+
+                long effectId = fallbackEffectId;
+                if (_moduleGearEffects.Count > 0)
+                {
+                    int pick = Random.Shared.Next(_moduleGearEffects.Count);
+                    effectId = _moduleGearEffects[pick].EffectId;
+                }
+                else
+                {
+                    effectId = order;
+                }
+
+                (string newTitle, int newEffectType, float newEffectValue, int newRank) = DescribeGearEffect(effectId, order);
+                pending.Add((order, effectId, moduleGearItemMasterId, false, newTitle, newEffectType, newEffectValue, newRank));
+                results[order - 1] = new object?[] { order, newTitle, newEffectType, newEffectValue, newRank };
+            }
+
+            _pendingModuleGears[moduleId] = pending;
+            return results;
+        }
+    }
+
+    public object?[] AcceptModuleGears(long moduleId)
+    {
+        lock (_sync)
+        {
+            if (!_pendingModuleGears.TryGetValue(moduleId, out var pending) || pending.Count == 0)
+            {
+                return Array.Empty<object?>();
+            }
+
+            long nextId = _profile.ModuleGears.Count > 0 ? _profile.ModuleGears.Max(g => g.Id) + 1 : 300001L;
+            var present = new List<object?>(pending.Count);
+
+            foreach (var entry in pending)
+            {
+                int idx = _profile.ModuleGears.FindIndex(g => g.ModuleId == moduleId && g.Order == entry.Order);
+                ModuleGearRecord updated;
+                if (idx >= 0)
+                {
+                    ModuleGearRecord existing = _profile.ModuleGears[idx];
+                    updated = existing with
+                    {
+                        IsLocked = entry.IsLocked,
+                        ModuleGearEffectMasterId = entry.EffectMasterId,
+                        ModuleGearItemMasterId = entry.ItemMasterId,
+                    };
+                    _profile.ModuleGears[idx] = updated;
+                }
+                else
+                {
+                    updated = new ModuleGearRecord(nextId++, moduleId, entry.Order, entry.IsLocked, entry.EffectMasterId, entry.ItemMasterId);
+                    _profile.ModuleGears.Add(updated);
+                }
+
+                present.Add(new object?[]
+                {
+                    226,
+                    new object?[]
+                    {
+                        updated.Id,
+                        updated.ModuleId,
+                        updated.Order,
+                        updated.IsLocked,
+                        updated.ModuleGearEffectMasterId,
+                        updated.ModuleGearItemMasterId,
+                    },
+                });
+            }
+
+            _pendingModuleGears.Remove(moduleId);
+            SaveToDiskLocked();
+            return present.ToArray();
+        }
+    }
+
+    private (string Title, int EffectType, float EffectValue, int Rank) DescribeGearEffect(long effectMasterId, int order)
+    {
+        if (_moduleGearEffectById.TryGetValue(effectMasterId, out var eff))
+        {
+            if (_moduleGearMasters.TryGetValue(eff.GearMasterId, out var master))
+            {
+                return (master.Title, master.EffectType, eff.EffectValue, eff.Rank);
+            }
+
+            return ($"Gear {eff.GearMasterId}", 1, eff.EffectValue, eff.Rank);
+        }
+
+        return order switch
+        {
+            1 => ("ATK Boost", 1, 120.0f, 3),
+            2 => ("CRIT Rate", 2, 4.5f, 3),
+            _ => ("HP Boost", 3, 450.0f, 2),
+        };
     }
 
     private void SaveToDiskLocked()
