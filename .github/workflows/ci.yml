@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore solution
+        run: dotnet restore PrivateServer.sln
+      - name: Build solution (Release)
+        run: dotnet build PrivateServer.sln -c Release --no-restore
+      - name: Run tests
+        run: dotnet test PrivateServer.sln -c Release --no-build --verbosity normal
+      - name: Build PrivateServerRedirect plugin
+        run: dotnet build PrivateServerRedirect/PrivateServerRedirect.csproj -c Release

@@ -57,8 +57,12 @@ public sealed class AccountSceneSyncTests : IDisposable
             },
             "test_v1");
         string scenesDir = Path.Combine(_tempDir, "cache", "episode_scenes");
+        Directory.CreateDirectory(Path.GetDirectoryName(scenesDir)!);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(scenesDir)!, "device_id.txt"), "real-device-id-123");
         string uploadDir = Path.Combine(_tempDir, "scenes_to_upload");
-        byte[] expectedBin = { 0x91, 0x95, 0x01, 0xCE, 0x02, 0x62, 0x5E, 0xC1 };
+        byte[] expectedBin = MessagePackSerializer.Serialize(
+            new object?[] { new object?[] { 1, 40000201L, null, null, "{\"Phrase\":{\"Text\":\"hi\"}}" } },
+            ApiEnvelope.UncompressedOptions);
 
         var handler = new MockHandler(req =>
         {
@@ -110,6 +114,111 @@ public sealed class AccountSceneSyncTests : IDisposable
         Assert.Equal(1, report.ExportedForUpload);
         Assert.Equal(expectedBin, File.ReadAllBytes(Path.Combine(scenesDir, "40000201.bin")));
         Assert.Equal(expectedBin, File.ReadAllBytes(Path.Combine(uploadDir, "40000201.bin")));
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenSceneTimesOut_ContinuesAndReportsUnavailable()
+    {
+        string masterPath = TestHelpers.WriteMasterDataFile(
+            Path.Combine(_tempDir, "master_data.bin"),
+            new object?[][]
+            {
+                new object?[] { 13, new object?[] { 40000201L, 400002L, 1, 1, false, "S1" } },
+                new object?[] { 13, new object?[] { 40000202L, 400002L, 2, 2, true, "S2" } },
+            },
+            "test_v1");
+        string scenesDir = Path.Combine(_tempDir, "cache", "episode_scenes");
+        Directory.CreateDirectory(Path.GetDirectoryName(scenesDir)!);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(scenesDir)!, "device_id.txt"), "real-device-id-123");
+        byte[] validBin = MessagePackSerializer.Serialize(
+            new object?[] { new object?[] { 1, 40000202L, null, null, "{\"Phrase\":{\"Text\":\"ok\"}}" } },
+            ApiEnvelope.UncompressedOptions);
+
+        var handler = new MockHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            if (url.EndsWith("/api/Account/erolabs/auth", StringComparison.Ordinal))
+                return MsgPackOkResponse(new object?[] { new object?[] { 1, "auth-tok", false }, false, true, 2L, "U1", true, 50 });
+            if (url.EndsWith("/api/worlds/2/login", StringComparison.Ordinal))
+                return MsgPackOkResponse(new object?[] { 1, "sess-tok", false });
+            if (url.EndsWith("/api/episode/scenes/40000201/dataSource", StringComparison.Ordinal))
+                throw new TaskCanceledException("simulated timeout");
+            if (url.EndsWith("/api/episode/scenes/40000202/dataSource", StringComparison.Ordinal))
+                return MsgPackOkResponse(new object?[] { "en/scenes/40000202.bin" });
+            if (url.Contains("en/scenes/40000202.bin", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(validBin) };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        AccountSceneSync.SyncReport report = await AccountSceneSync.RunAsync(
+            masterPath, scenesDir, Path.Combine(_tempDir, "upload"), () => "tok",
+            handler: handler, autoConsent: true, output: new StringWriter(),
+            backendUrl: "https://api.example", privateCdnUrl: "https://cdn.example/", communityScenesUrl: null);
+
+        Assert.Equal(1, report.Downloaded);
+        Assert.Equal(1, report.Unavailable);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenSceneBodyInvalid_DoesNotCacheOrExport()
+    {
+        string masterPath = TestHelpers.WriteMasterDataFile(
+            Path.Combine(_tempDir, "master_data.bin"),
+            new object?[][] { new object?[] { 13, new object?[] { 40000201L, 400002L, 1, 1, false, "S1" } } },
+            "test_v1");
+        string scenesDir = Path.Combine(_tempDir, "cache", "episode_scenes");
+        Directory.CreateDirectory(Path.GetDirectoryName(scenesDir)!);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(scenesDir)!, "device_id.txt"), "real-device-id-123");
+        string uploadDir = Path.Combine(_tempDir, "upload");
+
+        var handler = new MockHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            if (url.EndsWith("/api/Account/erolabs/auth", StringComparison.Ordinal))
+                return MsgPackOkResponse(new object?[] { new object?[] { 1, "auth-tok", false }, false, true, 2L, "U1", true, 50 });
+            if (url.EndsWith("/api/worlds/2/login", StringComparison.Ordinal))
+                return MsgPackOkResponse(new object?[] { 1, "sess-tok", false });
+            if (url.EndsWith("/api/episode/scenes/40000201/dataSource", StringComparison.Ordinal))
+                return MsgPackOkResponse(new object?[] { "en/scenes/40000201.bin" });
+            if (url.Contains("en/scenes/40000201.bin", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>error</html>") };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        AccountSceneSync.SyncReport report = await AccountSceneSync.RunAsync(
+            masterPath, scenesDir, uploadDir, () => "tok",
+            handler: handler, autoConsent: true, output: new StringWriter(),
+            backendUrl: "https://api.example", privateCdnUrl: "https://cdn.example/", communityScenesUrl: "https://community.example/");
+
+        Assert.Equal(0, report.Downloaded);
+        Assert.Equal(1, report.Unavailable);
+        Assert.False(File.Exists(Path.Combine(scenesDir, "40000201.bin")));
+        Assert.False(File.Exists(Path.Combine(uploadDir, "40000201.bin")));
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenDeviceIdMissing_ReturnsZeroDownloadsWithoutHttpCalls()
+    {
+        string masterPath = TestHelpers.WriteMasterDataFile(
+            Path.Combine(_tempDir, "master_data.bin"),
+            new object?[][] { new object?[] { 13, new object?[] { 40000201L, 400002L, 1, 1, false, "S1" } } },
+            "test_v1");
+        int httpCalls = 0;
+        var handler = new MockHandler(_ => { httpCalls++; return new HttpResponseMessage(HttpStatusCode.OK); });
+
+        AccountSceneSync.SyncReport report = await AccountSceneSync.RunAsync(
+            masterPath,
+            Path.Combine(_tempDir, "cache", "episode_scenes"),
+            Path.Combine(_tempDir, "upload"),
+            () => "tok",
+            handler: handler,
+            autoConsent: true,
+            output: new StringWriter(),
+            backendUrl: "https://api.example",
+            privateCdnUrl: "https://cdn.example/");
+
+        Assert.Equal(0, report.Downloaded);
+        Assert.Equal(0, httpCalls);
     }
 
     private static HttpResponseMessage MsgPackOkResponse(object? result)

@@ -19,16 +19,22 @@ if ([string]::IsNullOrWhiteSpace($OutZip)) {
 }
 
 Write-Host "Building GardenSandbox v$Version ($Configuration)..."
-Write-Host "[1/4] Running PrivateServer.Tests..."
+Write-Host "[1/5] Restoring and running PrivateServer.Tests..."
+dotnet restore (Join-Path $root "PrivateServer.sln")
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet test (Join-Path $root "PrivateServer.sln") --no-restore
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "[2/4] Publishing PrivateServer v$Version ($Configuration)..."
+Write-Host "[2/5] Building PrivateServerRedirect plugin v$Version ($Configuration)..."
+dotnet build (Join-Path $root "PrivateServerRedirect\PrivateServerRedirect.csproj") -c $Configuration -p:Version=$Version
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+Write-Host "[3/5] Publishing PrivateServer v$Version ($Configuration)..."
 if (Test-Path $distDir) { Remove-Item $distDir -Recurse -Force }
 dotnet publish $csprojPath -c $Configuration -o $distDir -p:Version=$Version --no-restore
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "[3/4] Staging release files..."
+Write-Host "[4/5] Staging release files..."
 $stageDir = Join-Path $releaseDir "stage"
 if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
@@ -38,15 +44,17 @@ Copy-Item (Join-Path $root "Play_GardenSandbox.bat") $stageDir -Force
 Copy-Item (Join-Path $root "Sync_Account_Scenes.bat") $stageDir -Force
 Copy-Item (Join-Path $root "README.md") $stageDir -Force
 Copy-Item (Join-Path $root "import_besthttp_scenes.py") $stageDir -Force
+Copy-Item (Join-Path $root "requirements.txt") $stageDir -Force
 
 $pluginDll = Join-Path $root "PrivateServerRedirect\bin\$Configuration\net6.0\PrivateServerRedirect.dll"
-if (Test-Path $pluginDll) {
-    $pluginDest = Join-Path $stageDir "BepInEx\plugins"
-    New-Item -ItemType Directory -Path $pluginDest -Force | Out-Null
-    Copy-Item $pluginDll $pluginDest -Force
+if (-not (Test-Path $pluginDll)) {
+    throw "PrivateServerRedirect.dll not found at $pluginDll"
 }
+$pluginDest = Join-Path $stageDir "BepInEx\plugins"
+New-Item -ItemType Directory -Path $pluginDest -Force | Out-Null
+Copy-Item $pluginDll $pluginDest -Force
 
-Write-Host "[4/4] Creating $OutZip..."
+Write-Host "[5/5] Creating $OutZip..."
 if (Test-Path $OutZip) { Remove-Item $OutZip -Force }
 Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $OutZip -Force
 Remove-Item $stageDir -Recurse -Force

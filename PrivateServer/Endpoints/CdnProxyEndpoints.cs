@@ -21,16 +21,22 @@ public static class CdnProxyEndpoints
             return CdnBytesResult(resp, bytes, "master_data.bin");
         });
 
-        app.MapGet("/cdn/production-private/local/scenes/{sceneId}.bin", async (string sceneId, HttpResponse resp, CancellationToken ct) =>
+        app.MapGet("/cdn/production-private/local/scenes/{sceneId:long}.bin", async (long sceneId, HttpResponse resp, CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(sceneId) ||
-                sceneId.Contains("..", StringComparison.Ordinal) ||
-                sceneId.IndexOfAny(new[] { '/', '\\' }) >= 0)
+            if (sceneId <= 0)
             {
                 return Results.BadRequest("Invalid sceneId.");
             }
 
-            string scenePath = Path.Combine(fullCacheRoot, "episode_scenes", $"{sceneId}.bin");
+            string scenesDir = Path.GetFullPath(Path.Combine(fullCacheRoot, "episode_scenes"));
+            string scenePath = Path.GetFullPath(Path.Combine(scenesDir, $"{sceneId}.bin"));
+            string scenesPrefix = scenesDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!scenePath.StartsWith(scenesPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.BadRequest("Invalid sceneId.");
+            }
+
             if (!File.Exists(scenePath))
             {
                 return Results.NotFound();
@@ -59,6 +65,8 @@ public static class CdnProxyEndpoints
                 MessagePack.MessagePackSerializerOptions.Standard.WithResolver(MessagePack.Resolvers.ContractlessStandardResolver.Instance));
             return Results.Bytes(payload, "application/octet-stream");
         });
+
+        app.MapGet("/cdn/production-private/local/{**rest}", () => Results.NotFound());
 
         app.MapGet("/cdn/{**path}", async (
             string path,
@@ -193,7 +201,12 @@ public static class CdnProxyEndpoints
 
         foreach (string seg in segments)
         {
-            if (seg == "." || seg == ".." || seg.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            string decoded = Uri.UnescapeDataString(seg);
+            if (seg == "." || seg == ".." ||
+                decoded == "." || decoded == ".." ||
+                decoded.Contains("..", StringComparison.Ordinal) ||
+                decoded.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
+                seg.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
                 return false;
             }

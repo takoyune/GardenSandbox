@@ -4,7 +4,7 @@
 
 Local offline server, dual-source `.bin` scene sync, and BepInEx redirect plugin for **Muv-Luv Girls Garden X** (Windows client).
 
-> **Notice:** This repository contains source code and tooling only. Community `.bin` episode scripts live in **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
+> **Notice:** This is an unaffiliated fan-made preservation/offline sandbox project and is **not** affiliated with or endorsed by the game's publisher. It requires your own legitimate game client and account. This repository contains source code and tooling only; community `.bin` episode scripts live in **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
 
 ---
 
@@ -66,9 +66,9 @@ Even if a new player has **zero characters** on their real account, `GardenSandb
 Want to help complete the missing Memory (`40*`) and Special Memory (`50*`) scenes?
 
 1. **Convert your read episodes into `.bin` files (or download all owned unread scenes):**
-   - **Automatic (without opening every story):** Double-click **`Sync_Account_Scenes.bat`**. It asks for your explicit permission (`[y/N]`) to read your local Windows Registry session token (`HKCU\Software\KMS\マブラヴ・ガールズガーデン`), downloads every episode `.bin` your own account has unlocked into `cache\episode_scenes\`, and copies any scenes missing from `GardenSandbox-Scenes` into **`scenes_to_upload\`**. *(Your token is never saved or shared.)*
+   - **Automatic (without opening every story):** Double-click **`Sync_Account_Scenes.bat`**. It asks for your explicit permission (`[y/N]`) to read your local Windows Registry session token (`HKCU\Software\KMS\マブラヴ・ガールズガーデン`), downloads every episode `.bin` your own account has unlocked into `cache\episode_scenes\`, and copies any scenes missing from `GardenSandbox-Scenes` into **`scenes_to_upload\`**. *(Your token is never saved or shared. **Account risk:** because this signs in to the live service with your token and calls the real API, the service operator may treat it as automated access — use at your own risk.)*
    - **From BestHTTP cache:** Read the episode once in the official client, then run `Play_GardenSandbox.bat` once. `private_server.exe` converts BestHTTP `content.cache` into `{sceneId}.bin` inside `<GameFolder>\cache\episode_scenes\`.
-   - *(Or extract from a friend's `LocalCache\Content\` zip with `python import_besthttp_scenes.py "path\to\cache.zip"` — never share `Cookies\` or login files.)*
+   - *(Or extract from a friend's `LocalCache\Content\` zip with `pip install -r requirements.txt` then `python import_besthttp_scenes.py "path\to\cache.zip" --out "path\to\cache\episode_scenes"` — never share `Cookies\` or login files.)*
 2. **Check which scenes are missing:**
    - See [MISSING_SCENES.md](https://github.com/takoyune/GardenSandbox-Scenes/blob/main/MISSING_SCENES.md).
 3. **Upload to GitHub:**

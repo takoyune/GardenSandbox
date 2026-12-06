@@ -70,6 +70,23 @@ if (args.Any(a => string.Equals(a, "--sync-account", StringComparison.OrdinalIgn
 
 app.Use(async (context, next) =>
 {
+    if (context.Request.Headers.TryGetValue("Origin", out var originValues))
+    {
+        string origin = originValues.ToString().Trim();
+        if (!string.IsNullOrEmpty(origin))
+        {
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? originUri) ||
+                (!string.Equals(originUri.Scheme, "http", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(originUri.Scheme, "https", StringComparison.OrdinalIgnoreCase)) ||
+                (!string.Equals(originUri.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(originUri.Host, "localhost", StringComparison.OrdinalIgnoreCase)))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+        }
+    }
+
     var sw = Stopwatch.StartNew();
     try
     {

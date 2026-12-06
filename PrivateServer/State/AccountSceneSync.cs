@@ -199,57 +199,92 @@ public static class AccountSceneSync
             int worldDownloaded = 0;
             int worldUnavailable = 0;
 
+            int consecutive401 = 0;
+            bool abortedAuth = false;
+
             for (int i = 0; i < remainingScenes.Count; i++)
             {
                 long sceneId = remainingScenes[i];
                 bool gotScene = false;
-                string? relPath = await TryGetSceneDataSourceAsync(http, backendUrl.TrimEnd('/'), bearerToken, sceneId, ct);
-                if (!string.IsNullOrWhiteSpace(relPath))
+                try
                 {
-                    string cdnUrl = relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                        ? relPath
-                        : privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
+                    (string? relPath, HttpStatusCode? dsStatus) = await TryGetSceneDataSourceWithRetryAsync(
+                        http, backendUrl.TrimEnd('/'), bearerToken, sceneId, ct);
 
-                    using HttpResponseMessage binResp = await http.GetAsync(cdnUrl, ct);
-                    if (binResp.IsSuccessStatusCode)
+                    if (dsStatus == HttpStatusCode.Unauthorized)
                     {
-                        byte[] bytes = await binResp.Content.ReadAsByteArrayAsync(ct);
-                        if (bytes.Length > 0)
+                        consecutive401++;
+                        if (consecutive401 >= 3)
                         {
-                            string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
-                            string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                            await File.WriteAllBytesAsync(tmpPath, bytes, ct);
-                            File.Move(tmpPath, destPath, overwrite: true);
-                            downloaded++;
-                            worldDownloaded++;
-                            gotScene = true;
-
-                            bool exportedNew = false;
-                            if (!string.IsNullOrWhiteSpace(communityScenesUrl))
-                            {
-                                string checkUrl = communityScenesUrl.TrimEnd('/') + "/" + sceneId + ".bin";
-                                try
-                                {
-                                    using var headReq = new HttpRequestMessage(HttpMethod.Head, checkUrl);
-                                    using HttpResponseMessage headResp = await http.SendAsync(headReq, ct);
-                                    if (headResp.StatusCode == HttpStatusCode.NotFound)
-                                    {
-                                        Directory.CreateDirectory(scenesToUploadDir);
-                                        await File.WriteAllBytesAsync(Path.Combine(scenesToUploadDir, $"{sceneId}.bin"), bytes, ct);
-                                        exported++;
-                                        exportedNew = true;
-                                    }
-                                }
-                                catch
-                                {
-                                    // Non-fatal if offline/rate-limited while checking community repo
-                                }
-                            }
-
-                            string uploadTag = exportedNew ? " [NEW for GardenSandbox-Scenes]" : "";
-                            output.WriteLine($"  [+] [{i + 1}/{remainingScenes.Count}] Downloaded {sceneId}.bin ({Math.Max(1, bytes.Length / 1024)} KB){uploadTag}");
+                            output.WriteLine($"[WARN] Stopping {worldName} sync early after 3 consecutive 401 Unauthorized responses.");
+                            abortedAuth = true;
+                            stillMissing.AddRange(remainingScenes.Skip(i));
+                            break;
                         }
                     }
+                    else
+                    {
+                        consecutive401 = 0;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(relPath))
+                    {
+                        string cdnUrl = relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                            ? relPath
+                            : privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
+
+                        byte[]? bytes = await TryDownloadSceneBytesWithRetryAsync(http, cdnUrl, ct);
+                        if (bytes is not null)
+                        {
+                            if (!BestHttpCacheSync.TryValidateSceneBin(bytes, sceneId, out string invalidReason))
+                            {
+                                output.WriteLine($"  [!] [{i + 1}/{remainingScenes.Count}] Skipped invalid {sceneId}.bin: {invalidReason}");
+                            }
+                            else
+                            {
+                                string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
+                                string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                                await File.WriteAllBytesAsync(tmpPath, bytes, ct);
+                                File.Move(tmpPath, destPath, overwrite: true);
+                                downloaded++;
+                                worldDownloaded++;
+                                gotScene = true;
+
+                                bool exportedNew = false;
+                                if (!string.IsNullOrWhiteSpace(communityScenesUrl))
+                                {
+                                    string checkUrl = communityScenesUrl.TrimEnd('/') + "/" + sceneId + ".bin";
+                                    try
+                                    {
+                                        using var headReq = new HttpRequestMessage(HttpMethod.Head, checkUrl);
+                                        using HttpResponseMessage headResp = await http.SendAsync(headReq, ct);
+                                        if (headResp.StatusCode == HttpStatusCode.NotFound)
+                                        {
+                                            Directory.CreateDirectory(scenesToUploadDir);
+                                            await File.WriteAllBytesAsync(Path.Combine(scenesToUploadDir, $"{sceneId}.bin"), bytes, ct);
+                                            exported++;
+                                            exportedNew = true;
+                                        }
+                                    }
+                                    catch
+                                    {
+                                        // Non-fatal if offline/rate-limited while checking community repo
+                                    }
+                                }
+
+                                string uploadTag = exportedNew ? " [NEW for GardenSandbox-Scenes]" : "";
+                                output.WriteLine($"  [+] [{i + 1}/{remainingScenes.Count}] Downloaded {sceneId}.bin ({Math.Max(1, bytes.Length / 1024)} KB){uploadTag}");
+                            }
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is InvalidDataException || ex is MessagePackSerializationException)
+                {
+                    output.WriteLine($"  [!] [{i + 1}/{remainingScenes.Count}] Error syncing {sceneId}: {ex.Message}");
                 }
 
                 if (!gotScene)
@@ -265,6 +300,10 @@ public static class AccountSceneSync
             }
 
             remainingScenes = stillMissing;
+            if (abortedAuth)
+            {
+                break;
+            }
         }
 
         int unavailable = remainingScenes.Count;
@@ -388,26 +427,86 @@ public static class AccountSceneSync
         }
     }
 
-    private static async Task<string?> TryGetSceneDataSourceAsync(
+    private static async Task<(string? RelPath, HttpStatusCode? StatusCode)> TryGetSceneDataSourceWithRetryAsync(
         HttpClient http,
         string backendUrl,
         string bearerToken,
         long sceneId,
         CancellationToken ct)
     {
-        using var req = BuildApiRequest(
-            HttpMethod.Get,
-            $"{backendUrl}/api/episode/scenes/{sceneId}/dataSource",
-            body: null,
-            bearer: bearerToken);
-        using HttpResponseMessage resp = await http.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode)
+        for (int attempt = 0; attempt < 3; attempt++)
         {
-            return null;
+            if (attempt > 0)
+            {
+                await Task.Delay(200 * attempt, ct);
+            }
+
+            try
+            {
+                using var req = BuildApiRequest(
+                    HttpMethod.Get,
+                    $"{backendUrl}/api/episode/scenes/{sceneId}/dataSource",
+                    body: null,
+                    bearer: bearerToken);
+                using HttpResponseMessage resp = await http.SendAsync(req, ct);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    if ((int)resp.StatusCode >= 500 && attempt < 2)
+                    {
+                        continue;
+                    }
+                    return (null, resp.StatusCode);
+                }
+
+                ApiResponse<object?[]> env = ApiEnvelope.Decode<object?[]>(await resp.Content.ReadAsByteArrayAsync(ct));
+                string? relPath = env.Result is { Length: > 0 } ? env.Result[0]?.ToString() : null;
+                return (relPath, resp.StatusCode);
+            }
+            catch (Exception ex) when ((ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) && attempt < 2)
+            {
+            }
         }
 
-        ApiResponse<object?[]> env = ApiEnvelope.Decode<object?[]>(await resp.Content.ReadAsByteArrayAsync(ct));
-        return env.Result is { Length: > 0 } ? env.Result[0]?.ToString() : null;
+        return (null, null);
+    }
+
+    private static async Task<byte[]?> TryDownloadSceneBytesWithRetryAsync(
+        HttpClient http,
+        string cdnUrl,
+        CancellationToken ct)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if (attempt > 0)
+            {
+                await Task.Delay(200 * attempt, ct);
+            }
+
+            try
+            {
+                using HttpResponseMessage binResp = await http.GetAsync(cdnUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (!binResp.IsSuccessStatusCode)
+                {
+                    if ((int)binResp.StatusCode >= 500 && attempt < 2)
+                    {
+                        continue;
+                    }
+                    return null;
+                }
+
+                if (binResp.Content.Headers.ContentLength is long len && len > BestHttpCacheSync.MaxSceneBinBytes)
+                {
+                    return null;
+                }
+
+                return await binResp.Content.ReadAsByteArrayAsync(ct);
+            }
+            catch (Exception ex) when ((ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) && attempt < 2)
+            {
+            }
+        }
+
+        return null;
     }
 
     public static string ResolveDeviceId(string scenesCacheDir)
@@ -430,33 +529,48 @@ public static class AccountSceneSync
                     return fileVal;
                 }
             }
-        }
 
-        DirectoryInfo? dir = new DirectoryInfo(Directory.GetCurrentDirectory());
-        for (int i = 0; i < 4 && dir is not null; i++, dir = dir.Parent)
-        {
-            string dotEnv = Path.Combine(dir.FullName, ".env");
-            if (!File.Exists(dotEnv))
+            string? gameDir = Path.GetDirectoryName(cacheDir);
+            if (!string.IsNullOrEmpty(gameDir))
             {
-                continue;
-            }
-
-            foreach (string line in File.ReadLines(dotEnv))
-            {
-                if (line.StartsWith("MLGG_DEVICE_ID=", StringComparison.Ordinal))
+                string? fromGameEnv = ReadDeviceIdFromDotEnv(Path.Combine(gameDir, ".env"));
+                if (!string.IsNullOrEmpty(fromGameEnv))
                 {
-                    string val = line["MLGG_DEVICE_ID=".Length..].Trim();
-                    if (!string.IsNullOrEmpty(val))
-                    {
-                        return val;
-                    }
+                    return fromGameEnv;
                 }
             }
         }
 
-        return Convert.ToHexString(
-            SHA1.HashData(Encoding.UTF8.GetBytes(Environment.MachineName)))
-            .ToLowerInvariant();
+        string? fromCwdEnv = ReadDeviceIdFromDotEnv(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+        if (!string.IsNullOrEmpty(fromCwdEnv))
+        {
+            return fromCwdEnv;
+        }
+
+        throw new InvalidOperationException(
+            "Real device ID not found. Run Play_GardenSandbox.bat once so PrivateServerRedirect saves cache/device_id.txt, or set MLGG_DEVICE_ID.");
+    }
+
+    private static string? ReadDeviceIdFromDotEnv(string dotEnvPath)
+    {
+        if (!File.Exists(dotEnvPath))
+        {
+            return null;
+        }
+
+        foreach (string line in File.ReadLines(dotEnvPath))
+        {
+            if (line.StartsWith("MLGG_DEVICE_ID=", StringComparison.Ordinal))
+            {
+                string val = line["MLGG_DEVICE_ID=".Length..].Trim();
+                if (!string.IsNullOrEmpty(val))
+                {
+                    return val;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static HttpRequestMessage BuildApiRequest(HttpMethod method, string url, byte[]? body, string? bearer)

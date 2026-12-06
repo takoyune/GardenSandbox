@@ -29,30 +29,33 @@ if not exist "doorstop_config.ini" (
     exit /b 1
 )
 
-echo Stopping any previous private_server.exe...
-taskkill /IM private_server.exe /F >nul 2>&1
+echo Starting GardenSandbox ^(private_server.exe^) on http://127.0.0.1:5055...
+echo ^(Auto-syncing local BestHTTP episode cache and master_data.bin on startup...^)
+echo ^(Note: First launch or after a game update takes 1-3 minutes while BepInEx generates interop files before the game window appears.^)
 
-echo Starting GardenSandbox (private_server.exe) on http://127.0.0.1:5055...
-echo (Auto-syncing local BestHTTP episode cache and master_data.bin on startup...)
-start "GardenSandbox" /min "%~dp0private_server.exe" --urls http://127.0.0.1:5055
-
-echo Waiting 2 seconds for port 5055...
-timeout /t 2 /nobreak >nul
-tasklist /FI "IMAGENAME eq private_server.exe" 2>nul | find /I "private_server.exe" >nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference = 'Stop';" ^
+  "$server = Start-Process -FilePath '%~dp0private_server.exe' -ArgumentList '--urls','http://127.0.0.1:5055' -WorkingDirectory '%~dp0' -WindowStyle Minimized -PassThru;" ^
+  "try {" ^
+  "  $ready = $false;" ^
+  "  for ($i = 0; $i -lt 30; $i++) {" ^
+  "    if ($server.HasExited) { throw 'private_server.exe exited unexpectedly. Check private_server.log for details.' }" ^
+  "    try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:5055/api/environment/envConfiguration' -UseBasicParsing -TimeoutSec 2; if ($r.StatusCode -eq 200) { $ready = $true; break } } catch {}" ^
+  "    Start-Sleep -Milliseconds 500;" ^
+  "  }" ^
+  "  if (-not $ready) { throw 'Timed out waiting for private_server.exe on port 5055. Check private_server.log.' }" ^
+  "  (Get-Content 'doorstop_config.ini') -replace '^enabled\s*=\s*false','enabled = true' | Set-Content 'doorstop_config.ini';" ^
+  "  Write-Host 'Launching muv_luv_girlsgardenx_cl.exe --private-server...';" ^
+  "  $game = Start-Process -FilePath '%~dp0muv_luv_girlsgardenx_cl.exe' -ArgumentList '--private-server' -WorkingDirectory '%~dp0' -PassThru;" ^
+  "  $game.WaitForExit();" ^
+  "} finally {" ^
+  "  Write-Host 'Restoring stock doorstop_config.ini (enabled = false) and stopping private_server.exe...';" ^
+  "  if (Test-Path 'doorstop_config.ini') { (Get-Content 'doorstop_config.ini') -replace '^enabled\s*=\s*true','enabled = false' | Set-Content 'doorstop_config.ini' }" ^
+  "  if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }" ^
+  "}"
 if errorlevel 1 (
-    echo [ERROR] private_server.exe failed to stay running. Check private_server.log for details.
+    echo [ERROR] GardenSandbox launch failed.
     pause
     exit /b 1
 )
-
-echo Enabling BepInEx Doorstop for GardenSandbox launch...
-powershell -NoProfile -Command "(Get-Content 'doorstop_config.ini') -replace '^enabled\s*=\s*false','enabled = true' | Set-Content 'doorstop_config.ini'"
-
-echo Launching muv_luv_girlsgardenx_cl.exe --private-server...
-echo (Note: First launch or after a game update takes 1-3 minutes while BepInEx generates interop files before the game window appears.)
-start "" /wait "%~dp0muv_luv_girlsgardenx_cl.exe" --private-server
-
-echo Game exited. Restoring stock doorstop_config.ini (enabled = false) and stopping private_server.exe...
-powershell -NoProfile -Command "(Get-Content 'doorstop_config.ini') -replace '^enabled\s*=\s*true','enabled = false' | Set-Content 'doorstop_config.ini'"
-taskkill /IM private_server.exe /F >nul 2>&1
 endlocal

@@ -45,15 +45,13 @@ public static class EpisodeEndpoints
             return MsgPackResults.Ok(new object[] { true });
         });
 
-        app.MapGet("/api/episode/scenes/{sceneId}/dataSource", async (
-            string sceneId,
+        app.MapGet("/api/episode/scenes/{sceneId:long}/dataSource", async (
+            long sceneId,
             IConfiguration config,
             IHttpClientFactory httpClientFactory,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(sceneId) ||
-                sceneId.Contains("..", StringComparison.Ordinal) ||
-                sceneId.IndexOfAny(new[] { '/', '\\' }) >= 0)
+            if (sceneId <= 0)
             {
                 return Results.BadRequest("Invalid sceneId.");
             }
@@ -74,15 +72,16 @@ public static class EpisodeEndpoints
             string? communityBaseUrl = config["PrivateServer:CommunityScenesBaseUrl"];
             if (!string.IsNullOrWhiteSpace(communityBaseUrl))
             {
-                string communityUrl = communityBaseUrl.TrimEnd('/') + "/" + Uri.EscapeDataString(sceneId) + ".bin";
+                string communityUrl = communityBaseUrl.TrimEnd('/') + "/" + sceneId + ".bin";
                 try
                 {
                     HttpClient cdnClient = httpClientFactory.CreateClient("CdnUpstream");
-                    using HttpResponseMessage communityResp = await cdnClient.GetAsync(communityUrl, ct);
-                    if (communityResp.IsSuccessStatusCode)
+                    using HttpResponseMessage communityResp = await cdnClient.GetAsync(communityUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+                    if (communityResp.IsSuccessStatusCode &&
+                        !(communityResp.Content.Headers.ContentLength is long len && len > BestHttpCacheSync.MaxSceneBinBytes))
                     {
                         byte[] sceneBytes = await communityResp.Content.ReadAsByteArrayAsync(ct);
-                        if (sceneBytes.Length > 0)
+                        if (BestHttpCacheSync.TryValidateSceneBin(sceneBytes, sceneId, out _))
                         {
                             Directory.CreateDirectory(scenesCacheDir);
                             string tmpPath = cachedBinPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -102,7 +101,7 @@ public static class EpisodeEndpoints
             try
             {
                 upstreamResp = await client.GetAsync(
-                    $"https://www.liminalprotocol.com/api/episode/scenes/{Uri.EscapeDataString(sceneId)}/dataSource",
+                    $"https://www.liminalprotocol.com/api/episode/scenes/{sceneId}/dataSource",
                     ct);
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
@@ -126,6 +125,15 @@ public static class EpisodeEndpoints
                 }
 
                 string text = System.Text.Encoding.UTF8.GetString(bytes);
+                try
+                {
+                    using var _ = System.Text.Json.JsonDocument.Parse(text);
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return MsgPackResults.Ok(new object[] { $"local/empty_scene/{sceneId}.bin" });
+                }
+
                 Directory.CreateDirectory(scenesCacheDir);
                 string tempPath = cachedPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 await File.WriteAllTextAsync(tempPath, text, ct);

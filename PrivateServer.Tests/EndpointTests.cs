@@ -234,7 +234,9 @@ public class EndpointTests : IDisposable
     public async Task EpisodeScenes_DownloadsFromCommunityBaseUrl_AndCachesLocally()
     {
         int calls = 0;
-        byte[] expectedSceneBytes = { 0x91, 0x95, 0x01, 0xCE, 0x00, 0x9B, 0xF7, 0x86 };
+        byte[] expectedSceneBytes = MessagePack.MessagePackSerializer.Serialize(
+            new object?[] { new object?[] { 1, 10000101L, null, null, "{\"Phrase\":{\"Text\":\"ok\"}}" } },
+            ApiEnvelope.UncompressedOptions);
         var stubHandler = new StubHttpMessageHandler(req =>
         {
             calls++;
@@ -257,6 +259,97 @@ public class EndpointTests : IDisposable
         second.EnsureSuccessStatusCode();
         Assert.Equal(1, calls);
         Assert.Equal(expectedSceneBytes, await File.ReadAllBytesAsync(Path.Combine(_tempDir, "cache", "episode_scenes", "10000101.bin")));
+    }
+
+    [Fact]
+    public async Task Security_HostAndOriginValidation_RejectsUntrustedHeaders()
+    {
+        using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        using var badOriginReq = new HttpRequestMessage(HttpMethod.Get, "/api/environment/envConfiguration");
+        badOriginReq.Headers.Add("Origin", "https://evil.example");
+        HttpResponseMessage badOriginResp = await client.SendAsync(badOriginReq);
+        Assert.Equal(HttpStatusCode.Forbidden, badOriginResp.StatusCode);
+
+        using var badHostReq = new HttpRequestMessage(HttpMethod.Get, "/api/environment/envConfiguration");
+        badHostReq.Headers.Host = "evil.example";
+        HttpResponseMessage badHostResp = await client.SendAsync(badHostReq);
+        Assert.Equal(HttpStatusCode.BadRequest, badHostResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task EpisodeAndCdn_RejectsNonNumericSceneId_AndInvalidCommunityScene()
+    {
+        var stubHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<html>not a scene</html>"),
+        });
+
+        using var factory = CreateFactory(stubHandler, communityScenesBaseUrl: "https://community.example/scenes/");
+        using var client = factory.CreateClient();
+
+        HttpResponseMessage nonNumApi = await client.GetAsync("/api/episode/scenes/notanumber/dataSource");
+        nonNumApi.EnsureSuccessStatusCode();
+        var nonNumEnv = ApiEnvelope.Decode<object?[]>(await nonNumApi.Content.ReadAsByteArrayAsync());
+        Assert.Empty(nonNumEnv.Result!);
+
+        HttpResponseMessage nonNumCdn = await client.GetAsync("/cdn/production-private/local/scenes/notanumber.bin");
+        Assert.Equal(HttpStatusCode.NotFound, nonNumCdn.StatusCode);
+
+        HttpResponseMessage dsResp = await client.GetAsync("/api/episode/scenes/10000102/dataSource");
+        dsResp.EnsureSuccessStatusCode();
+        var env = ApiEnvelope.Decode<object?[]>(await dsResp.Content.ReadAsByteArrayAsync());
+        Assert.Equal("local/empty_scene/10000102.bin", env.Result![0]?.ToString());
+        Assert.False(File.Exists(Path.Combine(_tempDir, "cache", "episode_scenes", "10000102.bin")));
+    }
+
+    [Fact]
+    public async Task CdnProxy_PathTraversalAndTruncatedBundle_AreRejected()
+    {
+        byte[] truncatedUnityFs = new byte[] { (byte)'U', (byte)'n', (byte)'i', (byte)'t', (byte)'y', (byte)'F', (byte)'S', 0, 0, 0, 0, 7, (byte)'6', 0, (byte)'6', 0, 0, 0, 0, 0, 0, 0, 0x03, 0xE8 };
+        var stubHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(truncatedUnityFs),
+        });
+
+        using var factory = CreateFactory(stubHandler);
+        using var client = factory.CreateClient();
+
+        HttpResponseMessage travResp = await client.GetAsync("/cdn/a/..%2F..%2Fetc/passwd");
+        Assert.Equal(HttpStatusCode.BadRequest, travResp.StatusCode);
+
+        HttpResponseMessage bundleResp = await client.GetAsync("/cdn/production-public/test.bundle");
+        Assert.Equal(HttpStatusCode.BadGateway, bundleResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnhandledApi_StrictFlag_Returns501()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("PrivateServer:CacheDir", Path.Combine(_tempDir, "cache"));
+            builder.UseSetting("PrivateServer:SavePath", Path.Combine(_tempDir, "data", "save.json"));
+            builder.UseSetting("PrivateServer:DisableBestHttpAutoSync", "true");
+            builder.UseSetting("PrivateServer:StrictUnhandledApi", "true");
+        });
+        using var client = factory.CreateClient();
+
+        HttpResponseMessage resp = await client.GetAsync("/api/does/not/exist");
+        Assert.Equal(HttpStatusCode.NotImplemented, resp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("https://www.liminalprotocol.com/api/data/user?x=1#f", true, "http://127.0.0.1:5055/api/data/user?x=1#f")]
+    [InlineData("wss://liminalprotocol.com/realtime", true, "ws://127.0.0.1:5055/realtime")]
+    [InlineData("https://yeuv.rwmoju.com/production-public/a.bundle", true, "http://127.0.0.1:5055/cdn/production-public/a.bundle")]
+    [InlineData("https://www.liminalprotocol.com.evil.test/api/data/user", false, "")]
+    [InlineData("https://example.com/api/data/user", false, "")]
+    public void TryRewriteUrl_RewritesOfficialHostsAndRejectsLookalikes(string input, bool expectedMatch, string expectedOut)
+    {
+        bool actual = PrivateServerRedirect.UrlRewriter.TryRewriteUrl(input, out string rewritten);
+        Assert.Equal(expectedMatch, actual);
+        Assert.Equal(expectedOut, rewritten);
     }
 
     [Fact]
