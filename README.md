@@ -53,7 +53,7 @@ Even if a new player has **zero characters** on their real account, `GardenSandb
      https://builds.bepinex.dev/projects/bepinex_be
    - Extract it into your game folder (where `muv_luv_girlsgardenx_cl.exe` is).
 2. **Install GardenSandbox:**
-   - Download **`GardenSandbox-win-x64.zip`** from [Releases](https://github.com/takoyune/GardenSandbox/releases) and extract it into the **same** game folder.
+   - Download **`GardenSandbox-win-x64.zip`** from [Releases](https://github.com/takoyune/GardenSandbox/releases/latest) and extract it into the **same** game folder.
 3. **Run the official game at least once** so `master_data.bin` is in your local cache.
 4. **Double-click `Play_GardenSandbox.bat`:**
    - Starts `private_server.exe`, runs Sync 1 on startup, enables `doorstop_config.ini`, and launches the game offline (with Sync 2 active for any uncached episodes).
