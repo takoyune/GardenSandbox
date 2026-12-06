@@ -4,7 +4,7 @@
 
 Server offline lokal, dual-sync scene `.bin`, dan plugin redirect BepInEx untuk **Muv-Luv Girls Garden X** (klien Windows).
 
-> **Catatan:** Repositori ini hanya berisi source code dan tool. File script episode `.bin` komunitas tersedia di **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
+> **Catatan:** Ini adalah proyek fan-made / arsip offline independen dan **tidak** berafiliasi dengan atau didukung oleh penerbit game. Proyek ini membutuhkan klien game resmi dan akun milikmu sendiri. Repositori ini hanya berisi source code dan tool; file script episode `.bin` komunitas tersedia di **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
 
 ---
 
@@ -66,9 +66,9 @@ Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `Gard
 Ingin membantu melengkapi Memory (`40*`) dan Special Memory (`50*`) yang belum ada?
 
 1. **Ambil file `.bin` dari akunmu (tanpa perlu buka cerita satu per satu):**
-   - **Otomatis (tanpa membuka cerita di game):** Klik 2x **`Sync_Account_Scenes.bat`**. Tool ini akan meminta izin (`[y/N]`) untuk membaca token sesi lokal dari Windows Registry (`HKCU\Software\KMS\マブラヴ・ガールズガーデン`), mengunduh semua `.bin` episode yang dimiliki akunmu ke `cache\episode_scenes\`, dan menyalin scene yang belum ada di `GardenSandbox-Scenes` ke folder **`scenes_to_upload\`**. *(Token tidak pernah disimpan atau dikirim ke mana pun.)*
+   - **Otomatis (tanpa membuka cerita di game):** Klik 2x **`Sync_Account_Scenes.bat`**. Tool ini akan meminta izin (`[y/N]`) untuk membaca token sesi lokal dari Windows Registry (`HKCU\Software\KMS\マブラヴ・ガールズガーデン`), mengunduh semua `.bin` episode yang dimiliki akunmu ke `cache\episode_scenes\`, dan menyalin scene yang belum ada di `GardenSandbox-Scenes` ke folder **`scenes_to_upload\`**. *(Token tidak pernah disimpan atau dikirim ke mana pun. **Risiko akun:** karena tool ini login ke server resmi dengan token akunmu dan memanggil API asli, operator layanan dapat menganggapnya sebagai akses otomatis — gunakan dengan risiko sendiri.)*
    - **Dari cache BestHTTP:** Buka episode tersebut di game resmi, lalu jalankan `Play_GardenSandbox.bat` sekali. `private_server.exe` otomatis mengonversi `content.cache` menjadi `{sceneId}.bin` di `<GameFolder>\cache\episode_scenes\`.
-   - *(Atau ekstrak dari `.zip` folder `LocalCache\Content\` milik teman dengan `python import_besthttp_scenes.py "path\to\cache.zip"` — jangan pernah kirim folder `Cookies\` atau file login.)*
+   - *(Atau ekstrak dari `.zip` folder `LocalCache\Content\` milik teman dengan `pip install -r requirements.txt` lalu `python import_besthttp_scenes.py "path\to\cache.zip" --out "path\to\cache\episode_scenes"` — jangan pernah kirim folder `Cookies\` atau file login.)*
 2. **Cek daftar scene yang masih kurang:**
    - Lihat [MISSING_SCENES.md](https://github.com/takoyune/GardenSandbox-Scenes/blob/main/MISSING_SCENES.md).
 3. **Upload ke GitHub:**

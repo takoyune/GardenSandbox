@@ -128,6 +128,69 @@ public static class BestHttpCacheSync
         return new SyncSummary(imported, skipped, masterImported);
     }
 
+    public const int MaxSceneBinBytes = 10 * 1024 * 1024;
+
+    public static bool TryValidateSceneBin(byte[] raw, long expectedSceneId, out string reason)
+    {
+        if (raw.Length == 0)
+        {
+            reason = "empty payload";
+            return false;
+        }
+
+        if (raw.Length > MaxSceneBinBytes)
+        {
+            reason = $"payload exceeds {MaxSceneBinBytes} bytes";
+            return false;
+        }
+
+        byte[] payload = raw;
+        if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B)
+        {
+            try
+            {
+                using var input = new MemoryStream(raw);
+                using var gzip = new GZipStream(input, CompressionMode.Decompress);
+                using var output = new MemoryStream();
+                byte[] buffer = new byte[16384];
+                int total = 0;
+                int read;
+                while ((read = gzip.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    total += read;
+                    if (total > MaxSceneBinBytes)
+                    {
+                        reason = $"decompressed payload exceeds {MaxSceneBinBytes} bytes";
+                        return false;
+                    }
+                    output.Write(buffer, 0, read);
+                }
+                payload = output.ToArray();
+            }
+            catch (InvalidDataException)
+            {
+                reason = "corrupt gzip stream";
+                return false;
+            }
+        }
+
+        long? extractedId = TryExtractSceneId(payload);
+        if (extractedId is null)
+        {
+            reason = "not a valid SceneFrameMaster[] MessagePack payload";
+            return false;
+        }
+
+        if (extractedId.Value != expectedSceneId)
+        {
+            reason = $"sceneId mismatch (expected {expectedSceneId}, got {extractedId.Value})";
+            return false;
+        }
+
+        reason = string.Empty;
+        return true;
+    }
+
     public static long? TryExtractSceneId(byte[] raw)
     {
         if (raw.Length == 0)

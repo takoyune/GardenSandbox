@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import os
-import sys
 import zipfile
 from pathlib import Path
 
 import msgpack
 
 
+MAX_ENTRY_BYTES = 10 * 1024 * 1024
 DEFAULT_BESTHTTP = (
     Path(os.environ.get("LOCALAPPDATA", ""))
     .parent
@@ -21,22 +22,24 @@ DEFAULT_BESTHTTP = (
     / "LocalCache"
     / "Content"
 )
-DEFAULT_OUT_DIR = Path(r"D:\Visual Novel\Muv Lov\cache\episode_scenes")
+DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "cache" / "episode_scenes"
 
 
 def _try_decode(raw: bytes) -> object | None:
-    cli_dir = Path(__file__).resolve().parent.parent / "cli-real-account"
-    if cli_dir.is_dir() and str(cli_dir) not in sys.path:
-        sys.path.insert(0, str(cli_dir))
-    try:
-        import mlgg_codec  # type: ignore
-
-        return mlgg_codec.decode_msgpack_payload(raw)
-    except Exception:
+    if not raw or len(raw) > MAX_ENTRY_BYTES:
+        return None
+    payload = raw
+    if raw[:2] == b"\x1f\x8b":
         try:
-            return msgpack.unpackb(raw, raw=False, strict_map_key=False)
+            payload = gzip.decompress(raw)
         except Exception:
             return None
+        if len(payload) > MAX_ENTRY_BYTES:
+            return None
+    try:
+        return msgpack.unpackb(payload, raw=False, strict_map_key=False)
+    except Exception:
+        return None
 
 
 def extract_scene_id(raw: bytes) -> int | None:
@@ -48,7 +51,9 @@ def extract_scene_id(raw: bytes) -> int | None:
     if not isinstance(first, (list, tuple)) or len(first) < 5:
         return None
     frame_no, scene_id, cfg = first[0], first[1], first[4]
-    if not isinstance(frame_no, int) or not isinstance(scene_id, int) or scene_id < 10_000_000:
+    if isinstance(frame_no, bool) or not isinstance(frame_no, int) or frame_no < 1:
+        return None
+    if isinstance(scene_id, bool) or not isinstance(scene_id, int) or scene_id < 10_000_000:
         return None
     if not isinstance(cfg, str) or not cfg.lstrip().startswith("{"):
         return None
@@ -58,14 +63,21 @@ def extract_scene_id(raw: bytes) -> int | None:
 def iter_cache_blobs(source: Path):
     if source.is_file() and source.suffix.lower() == ".zip":
         with zipfile.ZipFile(source, "r") as zf:
-            for name in zf.namelist():
-                if name.endswith("content.cache"):
-                    yield name, zf.read(name)
+            for info in zf.infolist():
+                if not info.filename.endswith("content.cache"):
+                    continue
+                if info.file_size > MAX_ENTRY_BYTES:
+                    continue
+                with zf.open(info, "r") as entry:
+                    data = entry.read(MAX_ENTRY_BYTES + 1)
+                if len(data) <= MAX_ENTRY_BYTES:
+                    yield info.filename, data
         return
 
     if source.is_dir():
         for path in sorted(source.rglob("content.cache")):
-            yield str(path), path.read_bytes()
+            if path.stat().st_size <= MAX_ENTRY_BYTES:
+                yield str(path), path.read_bytes()
         return
 
     raise FileNotFoundError(f"Source not found: {source}")

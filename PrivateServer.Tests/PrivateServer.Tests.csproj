@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PrivateServer\PrivateServer.csproj" />
+    <Compile Include="..\PrivateServerRedirect\UrlRewriter.cs" Link="UrlRewriter.cs" />
   </ItemGroup>
 
 </Project>

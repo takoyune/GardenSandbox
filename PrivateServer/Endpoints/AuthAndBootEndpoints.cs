@@ -119,10 +119,15 @@ public static class AuthAndBootEndpoints
         app.MapPost("/api/tracking/trackEvent", () => MsgPackOk(new object[] { true }));
 
         // Catch-all for unmapped /api/* endpoints so client doesn't NRE on 404
-        app.Map("/api/{**rest}", (HttpRequest req, ILoggerFactory loggerFactory) =>
+        app.Map("/api/{**rest}", (HttpRequest req, IConfiguration config, ILoggerFactory loggerFactory) =>
         {
             ILogger logger = loggerFactory.CreateLogger("PrivateServer.UnhandledApi");
             logger.LogWarning("[UnhandledApi] {Method} {Path}{QueryString}", req.Method, req.Path, req.QueryString);
+
+            if (string.Equals(config["PrivateServer:StrictUnhandledApi"], "true", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.StatusCode(StatusCodes.Status501NotImplemented);
+            }
 
             if (ShouldReturnBooleanFallback(req.Method, req.Path.Value))
             {
