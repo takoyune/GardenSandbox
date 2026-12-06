@@ -198,6 +198,12 @@ public class InteractiveEndpointTests : IDisposable
             Assert.NotNull(gearEnv.Result);
             Assert.NotEmpty(gearEnv.Result);
 
+            HttpResponseMessage acceptResp = await PostMsgPackAsync(client, $"/api/modules/{moduleId}/gears/accept", Array.Empty<object?>());
+            acceptResp.EnsureSuccessStatusCode();
+            var acceptEnv = ApiEnvelope.Decode<object?[]>(await acceptResp.Content.ReadAsByteArrayAsync());
+            Assert.NotNull(acceptEnv.Present);
+            Assert.Equal(3, Assert.IsAssignableFrom<object?[]>(acceptEnv.Present).Length);
+
             Assert.True((await PostMsgPackAsync(client, $"/api/account/user/profile", new object?[] { "CommanderX", "Updated Bio", true })).IsSuccessStatusCode);
             Assert.True((await PostMsgPackAsync(client, "/api/character/levelLink/open/11", Array.Empty<object?>())).IsSuccessStatusCode);
         }
@@ -213,6 +219,8 @@ public class InteractiveEndpointTests : IDisposable
             ModuleRecord mod = profile.Modules.First(m => m.Id == moduleId);
             Assert.Equal(initialModuleLv + 3, mod.Level);
             Assert.Equal(initialModuleTier + 1, mod.Tier);
+            Assert.Equal(3, profile.ModuleGears.Count(g => g.ModuleId == moduleId));
+            Assert.All(profile.Items, item => Assert.True(item.Stock >= 999_999_999_999L - 100));
             Assert.Equal("CommanderX", profile.User.Name);
             Assert.Equal("Updated Bio", profile.User.Comment);
         }
@@ -248,10 +256,10 @@ public class InteractiveEndpointTests : IDisposable
             exResp.EnsureSuccessStatusCode();
 
             long sampleItemId = factory.Services.GetRequiredService<SaveStore>().GetProfile().Items[0].ItemMasterId;
-            int beforeStock = factory.Services.GetRequiredService<SaveStore>().GetProfile().Items[0].Stock;
+            long beforeStock = factory.Services.GetRequiredService<SaveStore>().GetProfile().Items[0].Stock;
             HttpResponseMessage consumeResp = await PostMsgPackAsync(client, "/api/items/consume", new object?[] { sampleItemId, 3, 0L });
             consumeResp.EnsureSuccessStatusCode();
-            int afterStock = factory.Services.GetRequiredService<SaveStore>().GetProfile().Items.First(i => i.ItemMasterId == sampleItemId).Stock;
+            long afterStock = factory.Services.GetRequiredService<SaveStore>().GetProfile().Items.First(i => i.ItemMasterId == sampleItemId).Stock;
             Assert.Equal(beforeStock - 3, afterStock);
 
             // 3. Volunteers begin/endAll, Mining receive/skip, Missions claim, LoginBonus tryReceive

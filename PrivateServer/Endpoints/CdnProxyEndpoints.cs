@@ -21,7 +21,7 @@ public static class CdnProxyEndpoints
             return CdnBytesResult(resp, bytes, "master_data.bin");
         });
 
-        app.MapGet("/cdn/production-private/local/scenes/{sceneId}.bin", async (string sceneId, CancellationToken ct) =>
+        app.MapGet("/cdn/production-private/local/scenes/{sceneId}.bin", async (string sceneId, HttpResponse resp, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(sceneId) ||
                 sceneId.Contains("..", StringComparison.Ordinal) ||
@@ -37,7 +37,7 @@ public static class CdnProxyEndpoints
             }
 
             byte[] bytes = await File.ReadAllBytesAsync(scenePath, ct);
-            return Results.Bytes(bytes, "application/octet-stream");
+            return CdnBytesResult(resp, bytes, $"{sceneId}.bin");
         });
 
         app.MapGet("/cdn/production-private/local/empty_scene/{sceneId:long}.bin", (long sceneId) =>

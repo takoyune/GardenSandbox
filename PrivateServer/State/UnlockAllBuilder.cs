@@ -110,7 +110,7 @@ public static class UnlockAllBuilder
         public Dictionary<int, List<long>> IdLists { get; } = new();
         public Dictionary<long, int> MaxSequenceByLocation { get; } = new();
         public HashSet<long> LocationIds { get; } = new();
-        public List<(long Id, int MaxStock)> Items { get; } = new();
+        public List<(long Id, long MaxStock)> Items { get; } = new();
         public List<(long Id, float BonusValue)> MiningBonuses { get; } = new();
         public List<(long Id, long CharMasterId)> Skills { get; } = new();
         public List<(long Id, long ExchangeMasterId)> ExchangeThings { get; } = new();
@@ -238,8 +238,8 @@ public static class UnlockAllBuilder
             case MasterItemTag:
                 if (TryReadLong(rowObj, 0, "Id", out long itemId))
                 {
-                    int maxStock = TryReadInt(rowObj, 5, "MaxStock", out int parsedMax) && parsedMax > 0 ? parsedMax : 999;
-                    c.Items.Add((itemId, Math.Min(999, maxStock)));
+                    long maxStock = TryReadLong(rowObj, 5, "MaxStock", out long parsedMax) && parsedMax > 0 ? parsedMax : 999_999_999_999L;
+                    c.Items.Add((itemId, Math.Max(999_999_999_999L, maxStock)));
                 }
                 break;
 
@@ -827,12 +827,21 @@ public static class UnlockAllBuilder
 
     private static void PopulateBaseAndSpot(SaveProfile profile, MasterCollection c)
     {
-        var seenItems = new HashSet<long>(profile.Items.Select(i => i.ItemMasterId));
-        foreach ((long itemId, int stock) in OrDefault(c.Items, (10001L, 999), (10002L, 999), (10003L, 999)))
+        var existingByItemId = new Dictionary<long, int>();
+        for (int i = 0; i < profile.Items.Count; i++)
         {
-            if (seenItems.Add(itemId))
+            existingByItemId[profile.Items[i].ItemMasterId] = i;
+        }
+        foreach ((long itemId, long stock) in OrDefault(c.Items, (10001L, 999_999_999_999L), (10002L, 999_999_999_999L), (10003L, 999_999_999_999L)))
+        {
+            if (!existingByItemId.TryGetValue(itemId, out int idx))
             {
+                existingByItemId[itemId] = profile.Items.Count;
                 profile.Items.Add(new ItemRecord(1000000L + itemId, itemId, stock, stock));
+            }
+            else if (profile.Items[idx].Stock <= 999_999L && stock > profile.Items[idx].Stock)
+            {
+                profile.Items[idx] = profile.Items[idx] with { Stock = stock, OverallStock = Math.Max(profile.Items[idx].OverallStock, stock) };
             }
         }
 

@@ -123,8 +123,8 @@ public sealed record PartyMemoryRecord(
 public sealed record ItemRecord(
     long Id,
     long ItemMasterId,
-    int Stock,
-    int OverallStock);
+    long Stock,
+    long OverallStock);
 
 /// <summary>
 /// Base actuator upgrade state (mirrors Actuator IDataObject tag=33).
@@ -152,6 +152,17 @@ public sealed record ModuleRecord(
     long ModuleMasterId,
     int Tier,
     int Level);
+
+/// <summary>
+/// Character module gear substat state (mirrors ModuleGear IDataObject tag=226).
+/// </summary>
+public sealed record ModuleGearRecord(
+    long Id,
+    long ModuleId,
+    int Order,
+    bool IsLocked,
+    long ModuleGearEffectMasterId,
+    long ModuleGearItemMasterId);
 
 /// <summary>
 /// Type equipment upgrade state (mirrors TypeEquipment IDataObject tag=196).
@@ -539,6 +550,7 @@ public sealed class SaveProfile
     public List<ActuatorRecord> Actuators { get; set; } = new();
     public List<CharacterSkillRecord> CharacterSkills { get; set; } = new();
     public List<ModuleRecord> Modules { get; set; } = new();
+    public List<ModuleGearRecord> ModuleGears { get; set; } = new();
     public List<TypeEquipmentRecord> TypeEquipments { get; set; } = new();
     public List<MiningBonusRecord> MiningBonuses { get; set; } = new();
     public List<MazeBonusRecord> MazeBonuses { get; set; } = new();
@@ -606,6 +618,7 @@ public sealed class SaveProfile
         Actuators = new List<ActuatorRecord>(Actuators),
         CharacterSkills = new List<CharacterSkillRecord>(CharacterSkills),
         Modules = new List<ModuleRecord>(Modules),
+        ModuleGears = new List<ModuleGearRecord>(ModuleGears),
         TypeEquipments = new List<TypeEquipmentRecord>(TypeEquipments),
         MiningBonuses = new List<MiningBonusRecord>(MiningBonuses),
         MazeBonuses = new List<MazeBonusRecord>(MazeBonuses),
