@@ -48,14 +48,19 @@ Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `Gard
 
 ## Cara Install & Main (Langkah demi Langkah)
 
-> **Kebutuhan Sistem:** Windows 10/11 (x64). **Tidak perlu install .NET** untuk memakai zip rilis ini (`private_server.exe` sudah self-contained).
+### Pilih Versi Zip Rilis yang Mana?
+
+| File Rilis | Ukuran | Kebutuhan .NET | Cocok Untuk |
+|---|---:|---|---|
+| **`GardenSandbox-win-x64.zip`** *(Disarankan)* | ~43 MB | **Tidak perlu install .NET** (self-contained) | Kebanyakan pengguna — langsung ekstrak dan main. |
+| **`GardenSandbox-win-x64-dotnet10.zip`** | ~0.5 MB | Butuh **[ASP.NET Core Runtime 10.0](https://dotnet.microsoft.com/download/dotnet/10.0)** + .NET 10 Runtime (`win-x64`) | Pengguna yang sudah punya .NET 10 atau ingin unduhan super kecil. |
 
 1. **Install BepInEx 6 (Unity IL2CPP win-x64):**
    - Unduh **`BepInEx-Unity.IL2CPP-win-x64`** dari:
      https://builds.bepinex.dev/projects/bepinex_be
    - Ekstrak ke folder game kamu (tempat `muv_luv_girlsgardenx_cl.exe` berada).
 2. **Install GardenSandbox:**
-   - Unduh **`GardenSandbox-win-x64.zip`** dari [Releases](https://github.com/takoyune/GardenSandbox/releases/latest) dan ekstrak ke folder game yang **sama**.
+   - Unduh **`GardenSandbox-win-x64.zip`** *(tanpa .NET)* atau **`GardenSandbox-win-x64-dotnet10.zip`** *(butuh .NET 10)* dari [Releases](https://github.com/takoyune/GardenSandbox/releases/latest) dan ekstrak ke folder game yang **sama**.
 3. **Jalankan game resmi minimal 1 kali** agar `master_data.bin` tersimpan di cache lokal.
 4. **Klik 2x `Play_GardenSandbox.bat`:**
    - Menjalankan `private_server.exe`, melakukan Sync 1 saat startup, mengaktifkan `doorstop_config.ini`, dan membuka game dalam mode offline (dengan Sync 2 aktif).
