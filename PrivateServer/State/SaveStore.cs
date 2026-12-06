@@ -44,6 +44,7 @@ public sealed class SaveStore
     private readonly Dictionary<long, (string Title, int EffectType)> _moduleGearMasters = new();
     private readonly List<(long EffectId, long GearMasterId, float EffectValue, int Rank)> _moduleGearEffects = new();
     private readonly Dictionary<long, (long EffectId, long GearMasterId, float EffectValue, int Rank)> _moduleGearEffectById = new();
+    private readonly Dictionary<long, (long ExchangeMasterId, int ThingType, long ThingId, int ThingQuantity)> _exchangeThingsById = new();
     private readonly Dictionary<long, List<(int Order, long EffectMasterId, long ItemMasterId, bool IsLocked, string Title, int EffectType, float EffectValue, int Rank)>> _pendingModuleGears = new();
     private SaveProfile _profile;
 
@@ -739,6 +740,15 @@ public sealed class SaveStore
                 _moduleGearEffects.Add(entryTuple);
                 _moduleGearEffectById[effectId] = entryTuple;
             }
+            else if (tag == UnlockAllBuilder.MasterExchangeThingTag && row.Count >= 16 && row[0] is not null && row[1] is not null)
+            {
+                long exThingId = Convert.ToInt64(row[0]);
+                long exMasterId = Convert.ToInt64(row[1]);
+                int thingType = row[13] is not null ? Convert.ToInt32(row[13]) : 1;
+                long rewardThingId = row[14] is not null ? Convert.ToInt64(row[14]) : 10001L;
+                int thingQty = row[15] is not null ? Math.Max(1, Convert.ToInt32(row[15])) : 1;
+                _exchangeThingsById[exThingId] = (exMasterId, thingType, rewardThingId, thingQty);
+            }
             else if (tag == 149 && row.Count >= 3 && row[1] is not null && row[2] is System.Collections.IList boxes)
             {
                 long detailId = Convert.ToInt64(row[1]);
@@ -1069,6 +1079,29 @@ public sealed class SaveStore
             2 => ("CRIT Rate", 2, 4.5f, 3),
             _ => ("HP Boost", 3, 450.0f, 2),
         };
+    }
+
+    public bool TryGetExchangeThingMaster(
+        long exchangeThingMasterId,
+        out long exchangeMasterId,
+        out int thingType,
+        out long thingId,
+        out int thingQuantity)
+    {
+        if (_exchangeThingsById.TryGetValue(exchangeThingMasterId, out var info))
+        {
+            exchangeMasterId = info.ExchangeMasterId;
+            thingType = info.ThingType;
+            thingId = info.ThingId;
+            thingQuantity = info.ThingQuantity;
+            return true;
+        }
+
+        exchangeMasterId = exchangeThingMasterId / 10L;
+        thingType = 1;
+        thingId = 10001L;
+        thingQuantity = 1;
+        return false;
     }
 
     private void SaveToDiskLocked()
