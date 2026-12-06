@@ -29,9 +29,9 @@ Write-Host "[2/5] Building PrivateServerRedirect plugin v$Version ($Configuratio
 dotnet build (Join-Path $root "PrivateServerRedirect\PrivateServerRedirect.csproj") -c $Configuration -p:Version=$Version
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "[3/5] Publishing PrivateServer v$Version ($Configuration)..."
+Write-Host "[3/5] Publishing PrivateServer v$Version ($Configuration, win-x64 self-contained)..."
 if (Test-Path $distDir) { Remove-Item $distDir -Recurse -Force }
-dotnet publish $csprojPath -c $Configuration -o $distDir -p:Version=$Version --no-restore
+dotnet publish $csprojPath -c $Configuration -r win-x64 --self-contained true -p:PublishSingleFile=true -o $distDir -p:Version=$Version
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "[4/5] Staging release files..."

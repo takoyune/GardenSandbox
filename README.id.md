@@ -48,6 +48,8 @@ Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `Gard
 
 ## Cara Install & Main (Langkah demi Langkah)
 
+> **Kebutuhan Sistem:** Windows 10/11 (x64). **Tidak perlu install .NET** untuk memakai zip rilis ini (`private_server.exe` sudah self-contained).
+
 1. **Install BepInEx 6 (Unity IL2CPP win-x64):**
    - Unduh **`BepInEx-Unity.IL2CPP-win-x64`** dari:
      https://builds.bepinex.dev/projects/bepinex_be
