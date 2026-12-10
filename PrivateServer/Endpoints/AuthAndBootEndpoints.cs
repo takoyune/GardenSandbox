@@ -17,7 +17,7 @@ public static class AuthAndBootEndpoints
             {
                 backendUrl = baseUrl,
                 maintenanceUrl = "",
-                assetsUrl = $"{baseUrl}/cdn/production-public/65_1-ddae8445-04c1-4a63-bf4f-293e812dcdc6/BundleAssets/",
+                assetsUrl = $"{baseUrl}/cdn/production-public/66_erolabs-fa6088d1-e059-4451-a48b-61dd3d2300e1/BundleAssets/",
                 isDebugMode = false,
                 isAdult = true,
                 staticContentUrl = $"{baseUrl}/cdn/production-public/f99e9fcd-ac02-4eb2-9faa-4a32ba544f67/DirectAssets/",
@@ -99,9 +99,21 @@ public static class AuthAndBootEndpoints
             return MsgPackOk(accountToken);
         });
 
-        app.MapGet("/api/data/master", () =>
+        app.MapGet("/api/data/master", (IConfiguration config) =>
         {
-            object?[] manifest = { "local/master_data.bin", "", "local_1", 1795616699L };
+            string version = "local_1";
+            long publishTs = 1796715216L;
+            if (config.GetValue("PrivateServer:AnnotateEpisodeAvailability", true))
+            {
+                string cacheRoot = config["PrivateServer:CacheDir"]
+                    ?? Path.Combine(AppContext.BaseDirectory, "cache");
+                int localCount = EpisodeAvailability.ScanLocalSceneIds(
+                    Path.Combine(cacheRoot, "episode_scenes")).Count;
+                version = $"local_5_{localCount}";
+                publishTs += localCount + 2;
+            }
+
+            object?[] manifest = { "local/master_data.bin", "", version, publishTs };
             return MsgPackOk(manifest);
         });
 

@@ -47,6 +47,9 @@ public sealed class SaveStore
     private readonly Dictionary<long, (long ExchangeMasterId, int ThingType, long ThingId, int ThingQuantity)> _exchangeThingsById = new();
     private readonly Dictionary<long, string> _mazeBackgroundById = new();
     private readonly Dictionary<int, string> _mazeRouteAssetByType = new();
+    private readonly Dictionary<long, string> _charBaseNameById = new();
+    private readonly Dictionary<long, (long BaseId, string CardTitle)> _charMasterInfoById = new();
+    private readonly List<(long Id, string Name, string Description, string AssetId, int Rarity)> _mazeRelics = new();
     private readonly Dictionary<long, List<(int Order, long EffectMasterId, long ItemMasterId, bool IsLocked, string Title, int EffectType, float EffectValue, int Rank)>> _pendingModuleGears = new();
     private SaveProfile _profile;
 
@@ -743,6 +746,31 @@ public sealed class SaveStore
                 _moduleGearEffects.Add(entryTuple);
                 _moduleGearEffectById[effectId] = entryTuple;
             }
+            else if (tag == UnlockAllBuilder.MasterCharacterBaseTag && row.Count >= 2 && row[0] is not null)
+            {
+                long baseId = Convert.ToInt64(row[0]);
+                string? name = row[1]?.ToString();
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    _charBaseNameById[baseId] = name;
+                }
+            }
+            else if (tag == UnlockAllBuilder.MasterCharacterTag && row.Count >= 4 && row[0] is not null && row[1] is not null)
+            {
+                long charMasterId = Convert.ToInt64(row[0]);
+                long baseId = Convert.ToInt64(row[1]);
+                string title = row[3]?.ToString() ?? string.Empty;
+                _charMasterInfoById[charMasterId] = (baseId, title);
+            }
+            else if (tag == 173 && row.Count >= 5 && row[0] is not null)
+            {
+                long relicId = Convert.ToInt64(row[0]);
+                int rarity = row[4] is not null ? Convert.ToInt32(row[4]) : 1;
+                string name = ReadLocalizedDictValue(row[1], rarity) ?? $"Relic {relicId}";
+                string desc = ReadLocalizedDictValue(row[2], rarity) ?? "Boosts squad stats.";
+                string assetId = ReadLocalizedDictValue(row[3], rarity) ?? relicId.ToString();
+                _mazeRelics.Add((relicId, name, desc, assetId, rarity));
+            }
             else if (tag == UnlockAllBuilder.MasterMazeTag && row.Count >= 2 && row[0] is not null)
             {
                 long mazeId = Convert.ToInt64(row[0]);
@@ -1100,6 +1128,60 @@ public sealed class SaveStore
             2 => ("CRIT Rate", 2, 4.5f, 3),
             _ => ("HP Boost", 3, 450.0f, 2),
         };
+    }
+
+    public (string CharName, string CardTitle) GetCharacterDisplay(long charMasterId)
+    {
+        if (_charMasterInfoById.TryGetValue(charMasterId, out var info))
+        {
+            string charName = _charBaseNameById.TryGetValue(info.BaseId, out string? n) ? n : $"Unit {charMasterId}";
+            return (charName, string.IsNullOrWhiteSpace(info.CardTitle) ? charName : info.CardTitle);
+        }
+
+        return ($"Unit {charMasterId}", $"Unit {charMasterId}");
+    }
+
+    public IReadOnlyList<(long Id, string Name, string Description, string AssetId, int Rarity)> PickMazeRelics(int count)
+    {
+        if (_mazeRelics.Count == 0)
+        {
+            return new[]
+            {
+                (1001L, "Vital Core", "All allies recover 4% HP at battle start.", "1001", 2),
+                (1002L, "Strike Core", "Increases all allies' ATK.", "1002", 2),
+                (1003L, "Guard Core", "Increases all allies' DEF.", "1003", 2),
+            };
+        }
+
+        var picked = new List<(long Id, string Name, string Description, string AssetId, int Rarity)>(count);
+        for (int i = 0; i < count; i++)
+        {
+            picked.Add(_mazeRelics[Random.Shared.Next(_mazeRelics.Count)]);
+        }
+        return picked;
+    }
+
+    private static string? ReadLocalizedDictValue(object? dictObj, int preferredKey)
+    {
+        if (dictObj is not System.Collections.IDictionary dict || dict.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (System.Collections.DictionaryEntry entry in dict)
+        {
+            if (entry.Key is not null && Convert.ToInt32(entry.Key) == preferredKey)
+            {
+                return entry.Value?.ToString();
+            }
+        }
+
+        foreach (System.Collections.DictionaryEntry entry in dict)
+        {
+            return entry.Value?.ToString();
+        }
+
+        return null;
     }
 
     public string GetMazeBackgroundAssetId(long mazeId) =>
