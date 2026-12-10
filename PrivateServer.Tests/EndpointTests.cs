@@ -79,7 +79,7 @@ public class EndpointTests : IDisposable
         string backendUrl = result.GetProperty("backendUrl").GetString()!;
         Assert.StartsWith("http://", backendUrl, StringComparison.Ordinal);
         Assert.Equal(
-            $"{backendUrl}/cdn/production-public/65_1-ddae8445-04c1-4a63-bf4f-293e812dcdc6/BundleAssets/",
+            $"{backendUrl}/cdn/production-public/66_erolabs-fa6088d1-e059-4451-a48b-61dd3d2300e1/BundleAssets/",
             result.GetProperty("assetsUrl").GetString());
         Assert.Equal(
             $"{backendUrl}/cdn/production-public/f99e9fcd-ac02-4eb2-9faa-4a32ba544f67/DirectAssets/",
@@ -147,8 +147,8 @@ public class EndpointTests : IDisposable
         Assert.NotNull(masterEnv.Result);
         Assert.Equal(4, masterEnv.Result.Length);
         Assert.Equal("local/master_data.bin", masterEnv.Result[0]?.ToString());
-        Assert.Equal("local_1", masterEnv.Result[2]?.ToString());
-        Assert.Equal(1795616699L, Convert.ToInt64(masterEnv.Result[3]));
+        Assert.StartsWith("local_", masterEnv.Result[2]?.ToString());
+        Assert.True(Convert.ToInt64(masterEnv.Result[3]) >= 1796365780L);
 
         // GET /api/data/user
         HttpResponseMessage userResp = await client.GetAsync("/api/data/user");

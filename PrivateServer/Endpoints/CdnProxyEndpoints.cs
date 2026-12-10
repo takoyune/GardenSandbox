@@ -10,7 +10,12 @@ public static class CdnProxyEndpoints
         string fullCacheRoot = Path.GetFullPath(cacheRoot);
         string fullMasterDataPath = Path.GetFullPath(masterDataPath);
 
-        app.MapGet("/cdn/production-private/local/master_data.bin", async (HttpResponse resp, CancellationToken ct) =>
+        app.MapGet("/cdn/production-private/local/master_data.bin", async (
+            IConfiguration config,
+            IHttpClientFactory httpClientFactory,
+            ILoggerFactory loggerFactory,
+            HttpResponse resp,
+            CancellationToken ct) =>
         {
             if (!File.Exists(fullMasterDataPath))
             {
@@ -18,6 +23,39 @@ public static class CdnProxyEndpoints
             }
 
             byte[] bytes = await File.ReadAllBytesAsync(fullMasterDataPath, ct);
+            if (config.GetValue("PrivateServer:AnnotateEpisodeAvailability", true))
+            {
+                try
+                {
+                    string scenesDir = Path.GetFullPath(Path.Combine(fullCacheRoot, "episode_scenes"));
+                    HashSet<long> localIds = PrivateServer.State.EpisodeAvailability.ScanLocalSceneIds(scenesDir);
+                    (HashSet<long>? ghIds, HashSet<long>? missingIds) =
+                        await PrivateServer.State.EpisodeAvailability.GetRemoteSceneAvailabilityAsync(
+                            config["PrivateServer:CommunityScenesBaseUrl"],
+                            httpClientFactory,
+                            ct);
+                    byte[] annotated = PrivateServer.State.EpisodeAvailability.AnnotateMasterDataBytes(
+                        bytes,
+                        localIds,
+                        ghIds,
+                        missingIds);
+                    loggerFactory.CreateLogger("PrivateServer.EpisodeAvailability")
+                        .LogInformation(
+                            "master_data.bin annotate: local={Local} gh={Gh} missing={Missing} inLen={InLen} outLen={OutLen}",
+                            localIds.Count,
+                            ghIds?.Count ?? -1,
+                            missingIds?.Count ?? -1,
+                            bytes.Length,
+                            annotated.Length);
+                    bytes = annotated;
+                }
+                catch (Exception ex)
+                {
+                    loggerFactory.CreateLogger("PrivateServer.EpisodeAvailability")
+                        .LogWarning(ex, "Failed to annotate master_data.bin");
+                }
+            }
+
             return CdnBytesResult(resp, bytes, "master_data.bin");
         });
 
