@@ -24,7 +24,7 @@ public static class AccountSceneSync
     public const string DefaultBackendUrl = "https://www.liminalprotocol.com";
     public const string DefaultPrivateCdnUrl = "https://yeuv.rwmoju.com/production-private/";
     public const string DefaultCommunityScenesUrl = "https://raw.githubusercontent.com/takoyune/GardenSandbox-Scenes/main/scenes/";
-    public const string DefaultClientVersion = "1.0.76";
+    public const string DefaultClientVersion = "1.0.81";
     public const string DefaultClientKey = "8IfMKXWYcL2fzZrDAZRy/A==";
 
     private static readonly MessagePackSerializerOptions MsgPackOpts =

@@ -7,20 +7,25 @@ public static class AuthAndBootEndpoints
 {
     public static IEndpointRouteBuilder MapAuthAndBootEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/environment/envConfiguration", (HttpRequest req) =>
+        app.MapGet("/api/environment/envConfiguration", (HttpRequest req, IConfiguration config) =>
         {
             string baseUrl = req.Host.HasValue
                 ? $"{req.Scheme}://{req.Host}"
                 : "http://127.0.0.1:5055";
 
+            string defaultAssets = $"{baseUrl}/cdn/production-public/67-erolabs-b744f9ad-5529-4c11-aab3-006b45a52117/BundleAssets/";
+            string defaultStatic = $"{baseUrl}/cdn/production-public/f99e9fcd-ac02-4eb2-9faa-4a32ba544f67/DirectAssets/";
+            string configuredAssets = config["PrivateServer:AssetsUrl"] ?? string.Empty;
+            string configuredStatic = config["PrivateServer:StaticContentUrl"] ?? string.Empty;
+
             var result = new
             {
                 backendUrl = baseUrl,
                 maintenanceUrl = "",
-                assetsUrl = $"{baseUrl}/cdn/production-public/66_erolabs-fa6088d1-e059-4451-a48b-61dd3d2300e1/BundleAssets/",
+                assetsUrl = string.IsNullOrWhiteSpace(configuredAssets) ? defaultAssets : configuredAssets,
                 isDebugMode = false,
                 isAdult = true,
-                staticContentUrl = $"{baseUrl}/cdn/production-public/f99e9fcd-ac02-4eb2-9faa-4a32ba544f67/DirectAssets/",
+                staticContentUrl = string.IsNullOrWhiteSpace(configuredStatic) ? defaultStatic : configuredStatic,
                 masterDataUrl = $"{baseUrl}/cdn/production-private/",
                 paymentHandlerUrl = "",
                 isMaintenance = false,
@@ -102,7 +107,7 @@ public static class AuthAndBootEndpoints
         app.MapGet("/api/data/master", (IConfiguration config) =>
         {
             string version = "local_1";
-            long publishTs = 1796715216L;
+            long publishTs = 1797481324L;
             if (config.GetValue("PrivateServer:AnnotateEpisodeAvailability", true))
             {
                 string cacheRoot = config["PrivateServer:CacheDir"]
