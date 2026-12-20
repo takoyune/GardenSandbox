@@ -70,7 +70,7 @@ public static class ChoicesUiEndpoints
             var savedByBranch = saved.ToDictionary(b => b.BranchMasterId);
 
             string term = (q ?? string.Empty).Trim();
-            string catFilter = (category ?? "all").Trim().ToLowerInvariant();
+            string catFilter = (category ?? "main").Trim().ToLowerInvariant();
 
             var views = new List<BranchChoiceViewDto>();
             foreach ((long branchId, List<ChoiceOptionDto> opts) in catalog.OptionsByBranch.OrderBy(k => k.Key))
@@ -386,15 +386,8 @@ public static class ChoicesUiEndpoints
 </head>
 <body>
 <div class="wrap">
-  <h1>Story Choices by Chapter</h1>
-  <div class="sub">Every chapter &amp; episode with a branching choice (2+ options) is listed below. Option 1 is highlighted by default until you switch it. Restart the game or re-enter the episode after changing a choice.</div>
-  <div class="tabs">
-    <button class="tab active" data-cat="main" onclick="setCat('main', this)">Main Story</button>
-    <button class="tab" data-cat="event" onclick="setCat('event', this)">Event Story</button>
-    <button class="tab" data-cat="character" onclick="setCat('character', this)">Character Episodes</button>
-    <button class="tab" data-cat="memory" onclick="setCat('memory', this)">Memory / Special</button>
-    <button class="tab" data-cat="all" onclick="setCat('all', this)">All Chapters</button>
-  </div>
+  <h1>Main Story Choices</h1>
+  <div class="sub">Every Main Story chapter &amp; episode with a branching choice (2+ options) is listed in order below. Option 1 is highlighted by default until you switch it. Restart the game or re-enter the episode after changing a choice.</div>
   <div class="bar">
     <input id="q" type="text" placeholder="Filter by chapter, episode, or choice text (e.g. Rami, Shirona)..." />
     <button class="primary" onclick="load()">Search</button>
