@@ -66,6 +66,8 @@ Meskipun akun asli kamu masih baru (**belum punya karakter sama sekali**), `Gard
    - Menjalankan `private_server.exe`, melakukan Sync 1 saat startup, mengaktifkan `doorstop_config.ini`, dan membuka game dalam mode offline (dengan Sync 2 aktif).
    - Saat game ditutup, `Play_GardenSandbox.bat` otomatis mengembalikan `doorstop_config.ini` ke `enabled = false` agar kamu tetap bisa membuka game resmi secara normal.
 5. **Update ke versi baru:** Klik 2x **`Update_GardenSandbox.bat`** untuk mengunduh dan memasang rilis GitHub terbaru secara otomatis tanpa menghapus `data/`, `cache/`, atau `private_save.json`.
+6. **Manajer Pilihan Cerita Utama (`Manage_Choices.bat`):** Klik 2x **`Manage_Choices.bat`** untuk membuka `http://127.0.0.1:5055/sandbox/choices-ui` di browser. Halaman ini menampilkan daftar pilihan permanen Main Story (urut per chapter & episode, lengkap dengan pratinjau dialog dan thumbnail episode) sehingga kamu bisa mengganti atau mereset pilihan kapan saja. Jika `Play_GardenSandbox.bat` belum berjalan, server akan dijalankan di jendela tersebut dan ikut berhenti saat jendela ditutup; jika sudah berjalan, server yang ada akan dipakai tanpa dimatikan.
+7. **Label ketersediaan episode & konfigurasi CDN:** Daftar `Episodes` menampilkan tag **`[Local]`**, **`[GitHub]`**, atau **`[Missing]`** pada judul `40*` / `50*`. Jika nanti ada update game baru, kamu juga bisa mengubah `PrivateServer:AssetsUrl` atau `PrivateServer:StaticContentUrl` di `appsettings.json` tanpa perlu rebuild.
 
 ---
 
