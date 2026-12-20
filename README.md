@@ -66,6 +66,8 @@ Even if a new player has **zero characters** on their real account, `GardenSandb
    - Starts `private_server.exe`, runs Sync 1 on startup, enables `doorstop_config.ini`, and launches the game offline (with Sync 2 active for any uncached episodes).
    - When you close the game, `Play_GardenSandbox.bat` restores `doorstop_config.ini` (`enabled = false`) so you can still launch the official client normally.
 5. **Updating later:** Double-click **`Update_GardenSandbox.bat`** to automatically download and apply the latest GitHub release without losing your `data/`, `cache/`, or `private_save.json`.
+6. **Main Story Choices Manager:** Double-click **`Manage_Choices.bat`** to open `http://127.0.0.1:5055/sandbox/choices-ui` in your browser. It lists the permanent Main Story choices (sorted by chapter & episode, with dialogue previews and cached episode thumbnails) so you can switch or reset choices anytime. If `Play_GardenSandbox.bat` isn't running, it starts `private_server.exe` in its console window and closes it when you close the window; if `Play_GardenSandbox.bat` is already running, it reuses it safely.
+7. **In-game episode labels & custom CDN URLs:** `Episodes` shows **`[Local]`**, **`[GitHub]`**, or **`[Missing]`** on `40*` / `50*` titles. After a future game update, you can also override `PrivateServer:AssetsUrl` or `PrivateServer:StaticContentUrl` inside `appsettings.json` without rebuilding.
 
 ---
 
