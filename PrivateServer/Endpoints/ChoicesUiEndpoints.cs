@@ -75,8 +75,8 @@ public static class ChoicesUiEndpoints
             var views = new List<BranchChoiceViewDto>();
             foreach ((long branchId, List<ChoiceOptionDto> opts) in catalog.OptionsByBranch.OrderBy(k => k.Key))
             {
-                // Only show real choices (2+ options) so players can switch routes
-                if (opts.Count < 2)
+                // Only show permanent "choice matters" branches (SceneBranchMaster.row[2] == true) with 2+ options
+                if (opts.Count < 2 || !catalog.ImportantBranches.Contains(branchId))
                 {
                     continue;
                 }
@@ -387,7 +387,7 @@ public static class ChoicesUiEndpoints
 <body>
 <div class="wrap">
   <h1>Main Story Choices</h1>
-  <div class="sub">Every Main Story chapter &amp; episode with a branching choice (2+ options) is listed in order below. Option 1 is highlighted by default until you switch it. Restart the game or re-enter the episode after changing a choice.</div>
+  <div class="sub">Only permanent choices that can normally be picked once (and affect the story) are listed in order below. Option 1 is highlighted by default until you switch it. Restart the game or re-enter the episode after changing a choice.</div>
   <div class="bar">
     <input id="q" type="text" placeholder="Filter by chapter, episode, or choice text (e.g. Rami, Shirona)..." />
     <button class="primary" onclick="load()">Search</button>
