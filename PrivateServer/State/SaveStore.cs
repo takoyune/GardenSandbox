@@ -263,7 +263,8 @@ public sealed class SaveStore
         foreach (long memId in _profile.UnlockedMemoryIds)
         {
             // Memory (tag 38): [Id, MMemoryId, ReceivedAt]
-            AddTagged(objects, 38, memId, memId, nowUtc);
+            DateTimeOffset receivedAt = EpisodeAvailability.GetMemoryReceivedAt(memId, nowUtc);
+            AddTagged(objects, 38, memId, memId, receivedAt);
         }
     }
 

@@ -114,8 +114,8 @@ public static class AuthAndBootEndpoints
                     ?? Path.Combine(AppContext.BaseDirectory, "cache");
                 int localCount = EpisodeAvailability.ScanLocalSceneIds(
                     Path.Combine(cacheRoot, "episode_scenes")).Count;
-                version = $"local_5_{localCount}";
-                publishTs += localCount + 2;
+                version = $"local_6_{localCount}";
+                publishTs += localCount + 3;
             }
 
             object?[] manifest = { "local/master_data.bin", "", version, publishTs };

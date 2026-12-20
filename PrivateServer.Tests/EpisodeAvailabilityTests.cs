@@ -113,4 +113,83 @@ public sealed class EpisodeAvailabilityTests
         Assert.Equal("[Missing] A New World", TitleOf(400004L));
         Assert.Equal("Prologue", TitleOf(100001L));
     }
+
+    [Fact]
+    public void AnnotateMasterDataBytes_ReordersOrderAndMemoryReceivedAtByAvailability()
+    {
+        object?[] masterRoot =
+        {
+            new object?[]
+            {
+                // EpisodeMaster (tag 8): [0:Id, 1:null, 2:Group, 3:Title, 4:Order, ..., 7:SpecialMemId, 8:null, 9:null, 10:MemId]
+                new object?[] { 8, new object?[] { 400001L, null, "MemA", "MissingEp", 1L, null, null, null, null, null, 10001L } },
+                new object?[] { 8, new object?[] { 400002L, null, "MemB", "GitHubEp", 2L, null, null, null, null, null, 10002L } },
+                new object?[] { 8, new object?[] { 400003L, null, "MemC", "LocalEp", 3L, null, null, null, null, null, 10003L } },
+                new object?[] { 8, new object?[] { 500003L, null, "SpA", "SpMissing", 1L, null, null, 10010L, null, null, null } },
+                new object?[] { 8, new object?[] { 500004L, null, "SpB", "SpLocal", 2L, null, null, 10011L, null, null, null } },
+                // SceneMaster (tag 13)
+                new object?[] { 13, new object?[] { 40000101L, 400001L } },
+                new object?[] { 13, new object?[] { 40000201L, 400002L } },
+                new object?[] { 13, new object?[] { 40000301L, 400003L } },
+                new object?[] { 13, new object?[] { 50000301L, 500003L } },
+                new object?[] { 13, new object?[] { 50000401L, 500004L } },
+            },
+            "20261217",
+        };
+
+        byte[] raw = MessagePackSerializer.Serialize(masterRoot, ApiEnvelope.CompressedOptions);
+        var localIds = new HashSet<long> { 40000301L, 50000401L };
+        var missingFromGitHub = new HashSet<long> { 40000101L, 50000301L };
+
+        byte[] annotated = EpisodeAvailability.AnnotateMasterDataBytes(
+            raw,
+            localIds,
+            gitHubSceneIds: null,
+            missingFromGitHubIds: missingFromGitHub);
+
+        MasterDataPackage decodedPkg = ApiEnvelope.DecodeMasterData(annotated);
+        long OrderOf(long epId)
+        {
+            foreach (object? entry in decodedPkg.Objects)
+            {
+                if (entry is object?[] tagged &&
+                    Convert.ToInt64(tagged[0]) == 8 &&
+                    tagged[1] is object?[] row &&
+                    Convert.ToInt64(row[0]) == epId)
+                {
+                    return Convert.ToInt64(row[4]);
+                }
+            }
+
+            throw new InvalidOperationException($"Episode {epId} not found");
+        }
+
+        // Order ascending: Local (0+) < GitHub (100_000+) < Missing (200_000+)
+        Assert.Equal(3L, OrderOf(400003L));
+        Assert.Equal(100_002L, OrderOf(400002L));
+        Assert.Equal(200_001L, OrderOf(400001L));
+        Assert.Equal(2L, OrderOf(500004L));
+        Assert.Equal(200_001L, OrderOf(500003L));
+
+        // ReceivedAt descending (Date Acquired default): Local > GitHub > Missing
+        DateTimeOffset now = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        DateTimeOffset localTs = EpisodeAvailability.GetMemoryReceivedAt(10003L, now);
+        DateTimeOffset ghTs = EpisodeAvailability.GetMemoryReceivedAt(10002L, now);
+        DateTimeOffset missingTs = EpisodeAvailability.GetMemoryReceivedAt(10001L, now);
+        Assert.True(localTs > ghTs);
+        Assert.True(ghTs > missingTs);
+    }
+
+    [Fact]
+    public void ParseScenesIndexText_ExtractsSceneIds()
+    {
+        string text = "40000101\n40000102.bin\n\n50000902\r\nnot-a-scene\n";
+
+        HashSet<long> ids = EpisodeAvailability.ParseScenesIndexText(text);
+
+        Assert.Equal(3, ids.Count);
+        Assert.Contains(40000101L, ids);
+        Assert.Contains(40000102L, ids);
+        Assert.Contains(50000902L, ids);
+    }
 }
