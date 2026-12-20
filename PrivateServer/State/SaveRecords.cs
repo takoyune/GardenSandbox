@@ -83,6 +83,15 @@ public sealed record EpisodeRecord(
     long? LocationId = null);
 
 /// <summary>
+/// Saved story dialogue choice record (mirrors SceneBranch IDataObject tag=11: [Id, SceneBranchMasterId, SceneBranchSelectionMasterId]).
+/// </summary>
+public sealed record SceneBranchRecord(
+    long Id,
+    long SceneId,
+    long BranchMasterId,
+    long SelectionId);
+
+/// <summary>
 /// Cleared location progression record (mirrors Location IDataObject tag=75).
 /// </summary>
 public sealed record LocationClearRecord(
@@ -533,6 +542,7 @@ public sealed class SaveProfile
     public CurrencyProfile Currency { get; set; } = new();
     public List<CharacterRecord> Characters { get; set; } = new();
     public List<EpisodeRecord> Episodes { get; set; } = new();
+    public List<SceneBranchRecord> SceneBranches { get; set; } = new();
     public List<long> UnlockedCharacterBaseIds { get; set; } = new();
     public List<LocationClearRecord> Locations { get; set; } = new();
     public List<long> UnlockedFunctionIds { get; set; } = new();
@@ -601,6 +611,7 @@ public sealed class SaveProfile
         Currency = Currency.Clone(),
         Characters = new List<CharacterRecord>(Characters),
         Episodes = new List<EpisodeRecord>(Episodes),
+        SceneBranches = new List<SceneBranchRecord>(SceneBranches),
         UnlockedCharacterBaseIds = new List<long>(UnlockedCharacterBaseIds),
         Locations = new List<LocationClearRecord>(Locations),
         UnlockedFunctionIds = new List<long>(UnlockedFunctionIds),

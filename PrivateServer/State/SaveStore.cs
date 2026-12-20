@@ -11,6 +11,7 @@ public sealed class SaveStore
 {
     public const int UserObjectTag = 0;
     public const int EpisodeObjectTag = 7;
+    public const int SceneBranchObjectTag = 11;
     public const int CurrencyObjectTag = 26;
     public const int CharacterObjectTag = 40;
     public const int CharacterBaseObjectTag = 119;
@@ -227,6 +228,12 @@ public sealed class SaveStore
         {
             // Episode (tag 7): [Id, EpisodeMasterId, IsRead]
             AddTagged(objects, EpisodeObjectTag, ep.Id, ep.EpisodeMasterId, ep.IsRead);
+        }
+
+        foreach (SceneBranchRecord br in _profile.SceneBranches)
+        {
+            // SceneBranch (tag 11): [Id, SceneBranchMasterId, SceneBranchSelectionMasterId]
+            AddTagged(objects, SceneBranchObjectTag, br.Id, br.BranchMasterId, br.SelectionId);
         }
 
         foreach (CharacterSkillRecord sk in _profile.CharacterSkills)
@@ -631,6 +638,73 @@ public sealed class SaveStore
         });
     }
 
+    public IReadOnlyList<SceneBranchRecord> GetSceneBranches()
+    {
+        lock (_sync)
+        {
+            return _profile.SceneBranches.ToList();
+        }
+    }
+
+    /// <summary>
+    /// Persist or update a story dialogue choice (mirrors SceneBranch tag=11).
+    /// </summary>
+    public SceneBranchRecord SetSceneBranch(long sceneId, long branchMasterId, long selectionId)
+    {
+        return UpdateProfile(profile =>
+        {
+            int idx = profile.SceneBranches.FindIndex(b => b.BranchMasterId == branchMasterId);
+            SceneBranchRecord updated;
+            if (idx >= 0)
+            {
+                SceneBranchRecord existing = profile.SceneBranches[idx];
+                updated = existing with
+                {
+                    SceneId = sceneId,
+                    SelectionId = selectionId,
+                };
+                profile.SceneBranches[idx] = updated;
+            }
+            else
+            {
+                long nextId = profile.SceneBranches.Count == 0
+                    ? 17_000_000L
+                    : profile.SceneBranches.Max(b => b.Id) + 1;
+                updated = new SceneBranchRecord(
+                    Id: nextId,
+                    SceneId: sceneId,
+                    BranchMasterId: branchMasterId,
+                    SelectionId: selectionId);
+                profile.SceneBranches.Add(updated);
+            }
+
+            return updated;
+        });
+    }
+
+    /// <summary>
+    /// Reset saved story dialogue choice(s) so the player can pick a different route on replay.
+    /// </summary>
+    public int ResetSceneBranches(long? sceneId = null, long? branchMasterId = null)
+    {
+        return UpdateProfile(profile =>
+        {
+            if (branchMasterId is long bId)
+            {
+                return profile.SceneBranches.RemoveAll(b => b.BranchMasterId == bId);
+            }
+
+            if (sceneId is long sId)
+            {
+                return profile.SceneBranches.RemoveAll(b => b.SceneId == sId);
+            }
+
+            int count = profile.SceneBranches.Count;
+            profile.SceneBranches.Clear();
+            return count;
+        });
+    }
+
     private SaveProfile LoadOrSeed(string? masterDataPath)
     {
         lock (_sync)
@@ -904,6 +978,7 @@ public sealed class SaveStore
         profile.Currency ??= new CurrencyProfile();
         profile.Characters ??= new List<CharacterRecord>();
         profile.Episodes ??= new List<EpisodeRecord>();
+        profile.SceneBranches ??= new List<SceneBranchRecord>();
         profile.UnlockedCharacterBaseIds ??= new List<long>();
         profile.Locations ??= new List<LocationClearRecord>();
         profile.UnlockedFunctionIds ??= new List<long>();
