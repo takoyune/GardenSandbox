@@ -1,3 +1,4 @@
+using PrivateServer.Endpoints;
 using PrivateServer.State;
 
 namespace PrivateServer.Tests;
@@ -62,5 +63,25 @@ public sealed class SceneBranchTests : IDisposable
         int removedAll = reloaded.ResetSceneBranches();
         Assert.Equal(1, removedAll);
         Assert.Empty(reloaded.GetSceneBranches());
+    }
+
+    [Fact]
+    public void ExtractBranchOptions_ParsesTag12SelectionMasterText()
+    {
+        object?[] objects =
+        {
+            new object?[] { 12, new object?[] { 1004042U, 100404U, "Shirona" } },
+            new object?[] { 12, new object?[] { 1004041U, 100404U, "Rami" } },
+            new object?[] { 8, new object?[] { 400001L, null, "Meru", "Meru's Cooking" } },
+        };
+
+        var map = ChoicesUiEndpoints.ExtractBranchOptions(objects);
+
+        Assert.Single(map);
+        Assert.Equal(2, map[100404L].Count);
+        Assert.Equal(1004041L, map[100404L][0].SelectionId);
+        Assert.Equal("Rami", map[100404L][0].Text);
+        Assert.Equal(1004042L, map[100404L][1].SelectionId);
+        Assert.Equal("Shirona", map[100404L][1].Text);
     }
 }
