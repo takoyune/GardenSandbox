@@ -143,11 +143,46 @@ public static class EpisodeEndpoints
             }
         });
 
-        app.MapPost("/api/episode/scenes/{sceneId}/branchSelection/{selId}", (string sceneId, string selId) =>
+        app.MapPost("/api/episode/scenes/{sceneId:long}/branchSelection/{selId:long}", (
+            long sceneId,
+            long selId,
+            SaveStore saveStore) =>
         {
-            return MsgPackResults.Ok(new object[] { true });
+            long branchMasterId = selId >= 10 ? selId / 10 : selId;
+            SceneBranchRecord rec = saveStore.SetSceneBranch(sceneId, branchMasterId, selId);
+            object?[] present =
+            {
+                new object?[] { SaveStore.SceneBranchObjectTag, new object?[] { rec.Id, rec.BranchMasterId, rec.SelectionId } },
+            };
+            return MsgPackResults.Ok(new object[] { true }, present: present);
+        });
+
+        app.MapGet("/sandbox/choices", (SaveStore saveStore) =>
+            Results.Json(saveStore.GetSceneBranches()));
+
+        app.MapPost("/sandbox/choices/set", (SceneBranchSetRequest req, SaveStore saveStore) =>
+        {
+            if (req.SelectionId <= 0)
+            {
+                return Results.BadRequest(new { error = "selectionId must be > 0" });
+            }
+
+            long branchMasterId = req.BranchMasterId > 0
+                ? req.BranchMasterId
+                : (req.SelectionId >= 10 ? req.SelectionId / 10 : req.SelectionId);
+            SceneBranchRecord rec = saveStore.SetSceneBranch(req.SceneId, branchMasterId, req.SelectionId);
+            return Results.Json(rec);
+        });
+
+        app.MapPost("/sandbox/choices/reset", (SceneBranchResetRequest? req, SaveStore saveStore) =>
+        {
+            int removed = saveStore.ResetSceneBranches(req?.SceneId, req?.BranchMasterId);
+            return Results.Json(new { removed });
         });
 
         return app;
     }
+
+    public sealed record SceneBranchSetRequest(long SceneId, long BranchMasterId, long SelectionId);
+    public sealed record SceneBranchResetRequest(long? SceneId = null, long? BranchMasterId = null);
 }
