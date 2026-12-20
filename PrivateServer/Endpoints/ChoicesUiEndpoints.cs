@@ -41,6 +41,27 @@ public static class ChoicesUiEndpoints
         string scenesDir = string.IsNullOrWhiteSpace(cacheRoot)
             ? string.Empty
             : Path.Combine(Path.GetFullPath(cacheRoot), "episode_scenes");
+        string thumbsDir = string.IsNullOrWhiteSpace(cacheRoot)
+            ? string.Empty
+            : Path.Combine(Path.GetFullPath(cacheRoot), "choice_thumbs");
+
+        app.MapGet("/sandbox/choices/thumb/{episodeId:long}.png", (long episodeId) =>
+        {
+            if (episodeId <= 0 || string.IsNullOrEmpty(thumbsDir))
+            {
+                return Results.NotFound();
+            }
+
+            string path = Path.GetFullPath(Path.Combine(thumbsDir, $"{episodeId}.png"));
+            string prefix = thumbsDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+            {
+                return Results.NotFound();
+            }
+
+            return Results.File(path, "image/png");
+        });
 
         CatalogCache GetCatalog()
         {
@@ -373,7 +394,9 @@ public static class ChoicesUiEndpoints
   button.danger { background: #7f1d1d; border-color: #991b1b; color: #fee2e2; }
   .chapter { margin-bottom: 20px; }
   .chapter-title { font-size: 15px; font-weight: 700; color: #7dd3fc; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #334155; }
-  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px 15px; margin-bottom: 10px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px 15px; margin-bottom: 10px; display: flex; gap: 14px; align-items: flex-start; }
+  .thumb { width: 168px; height: 95px; object-fit: cover; border-radius: 8px; border: 1px solid #334155; background: #0f172a; flex-shrink: 0; }
+  .card-body { flex: 1; min-width: 0; }
   .meta { font-size: 13px; color: #e2e8f0; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .badge { font-size: 11px; color: #94a3b8; font-weight: 400; margin-left: 8px; }
   .badge.saved { color: #38bdf8; }
@@ -456,6 +479,19 @@ function render(items) {
       const card = document.createElement('div');
       card.className = 'card';
 
+      if (item.episodeId) {
+        const img = document.createElement('img');
+        img.className = 'thumb';
+        img.loading = 'lazy';
+        img.alt = item.episodeLabel;
+        img.src = `/sandbox/choices/thumb/${item.episodeId}.png`;
+        img.onerror = () => { img.style.display = 'none'; };
+        card.appendChild(img);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'card-body';
+
       const meta = document.createElement('div');
       meta.className = 'meta';
       const left = document.createElement('span');
@@ -473,14 +509,14 @@ function render(items) {
         meta.appendChild(resetBtn);
       }
 
-      card.appendChild(meta);
+      body.appendChild(meta);
 
       if (item.previewText) {
         const prev = document.createElement('div');
         prev.className = 'sub';
         prev.style.marginBottom = '8px';
         prev.textContent = `"${item.previewText}"`;
-        card.appendChild(prev);
+        body.appendChild(prev);
       }
 
       const opts = document.createElement('div');
@@ -494,7 +530,8 @@ function render(items) {
         opts.appendChild(btn);
       }
 
-      card.appendChild(opts);
+      body.appendChild(opts);
+      card.appendChild(body);
       sec.appendChild(card);
     }
 
