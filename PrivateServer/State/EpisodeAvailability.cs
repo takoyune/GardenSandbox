@@ -24,6 +24,38 @@ public static partial class EpisodeAvailability
     private static DateTimeOffset _cachedAtUtc;
     private static HashSet<long>? _cachedGitHubSceneIds;
     private static HashSet<long>? _cachedMissingFromGitHubIds;
+    private static Dictionary<long, EpisodeBinStatus> _memoryStatusById = new();
+
+    public static void SetMemoryAvailability(IReadOnlyDictionary<long, EpisodeBinStatus> map)
+    {
+        lock (CacheLock)
+        {
+            _memoryStatusById = new Dictionary<long, EpisodeBinStatus>(map);
+        }
+    }
+
+    public static DateTimeOffset GetMemoryReceivedAt(long memoryMasterId, DateTimeOffset nowUtc)
+    {
+        EpisodeBinStatus status;
+        lock (CacheLock)
+        {
+            if (!_memoryStatusById.TryGetValue(memoryMasterId, out status))
+            {
+                return nowUtc;
+            }
+        }
+
+        // Descending "Date Acquired" sort puts newest first:
+        // [Local] at the top -> [GitHub] in the middle -> [Missing] at the bottom.
+        double tierDays = status switch
+        {
+            EpisodeBinStatus.Local => -1,
+            EpisodeBinStatus.GitHub => -100,
+            _ => -1000,
+        };
+
+        return nowUtc.AddDays(tierDays).AddSeconds(-memoryMasterId);
+    }
 
     [GeneratedRegex(@"^\|\s*(\d+)\.bin\s*\|", RegexOptions.Multiline)]
     private static partial Regex MissingSceneRowRegex();
@@ -59,6 +91,31 @@ public static partial class EpisodeAvailability
                         ids.Add(sceneId);
                     }
                 }
+            }
+        }
+
+        return ids;
+    }
+
+    public static HashSet<long> ParseScenesIndexText(string text)
+    {
+        var ids = new HashSet<long>();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return ids;
+        }
+
+        foreach (string rawLine in text.Split('\n'))
+        {
+            string line = rawLine.Trim();
+            if (line.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+            {
+                line = line[..^4];
+            }
+
+            if (long.TryParse(line, out long sceneId))
+            {
+                ids.Add(sceneId);
             }
         }
 
@@ -112,21 +169,48 @@ public static partial class EpisodeAvailability
         {
             HttpClient client = httpClientFactory.CreateClient("CdnUpstream");
 
-            try
+            // 1. Prefer exact scenes_index.txt (raw.githubusercontent.com — no API rate limit, zero false positives).
+            string indexUrl = missingMdUrl.Replace("/MISSING_SCENES.md", "/scenes_index.txt", StringComparison.Ordinal);
+            if (!string.Equals(indexUrl, missingMdUrl, StringComparison.Ordinal))
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, missingMdUrl);
-                using HttpResponseMessage resp = await client.SendAsync(req, ct).ConfigureAwait(false);
-                if (resp.IsSuccessStatusCode)
+                try
                 {
-                    string md = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                    missingIds = ParseMissingScenesMarkdown(md);
+                    using var req = new HttpRequestMessage(HttpMethod.Get, indexUrl);
+                    using HttpResponseMessage resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        string text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                        HashSet<long> parsed = ParseScenesIndexText(text);
+                        if (parsed.Count > 0)
+                        {
+                            treeIds = parsed;
+                        }
+                    }
+                }
+                catch
+                {
                 }
             }
-            catch
+
+            // 2. Fallback to MISSING_SCENES.md if scenes_index.txt was unavailable.
+            if (treeIds is null)
             {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, missingMdUrl);
+                    using HttpResponseMessage resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        string md = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                        missingIds = ParseMissingScenesMarkdown(md);
+                    }
+                }
+                catch
+                {
+                }
             }
 
-            if (missingIds is null)
+            if (treeIds is null && missingIds is null)
             {
                 try
                 {
@@ -235,6 +319,7 @@ public static partial class EpisodeAvailability
         }
 
         bool changed = false;
+        var memoryStatus = new Dictionary<long, EpisodeBinStatus>();
         foreach (object? entry in objects)
         {
             if (entry is not object?[] tagged || tagged.Length < 2 ||
@@ -273,6 +358,39 @@ public static partial class EpisodeAvailability
                 row[targetIdx] = prefix + current;
                 changed = true;
             }
+
+            // Reorder row[4] (Order) so any client sort by Order puts [Local] -> [GitHub] -> [Missing].
+            if (row.Length > 4 && TryToLong(row[4], out long origOrder) && origOrder >= 0 && origOrder < 100_000)
+            {
+                long tierOffset = status switch
+                {
+                    EpisodeBinStatus.Local => 0,
+                    EpisodeBinStatus.GitHub => 100_000,
+                    _ => 200_000,
+                };
+                long newOrder = tierOffset + origOrder;
+                if (newOrder != origOrder)
+                {
+                    row[4] = newOrder;
+                    changed = true;
+                }
+            }
+
+            // Map owning MemoryMasterId (row[10] for 40*, row[7] for 50*) -> best availability status
+            // so SaveStore can stamp Memory.ReceivedAt for the in-game "Date Acquired" sort.
+            int memIdx = epId < 500_000 ? 10 : 7;
+            if (row.Length > memIdx && TryToLong(row[memIdx], out long memId) && memId > 0)
+            {
+                if (!memoryStatus.TryGetValue(memId, out EpisodeBinStatus existing) || status > existing)
+                {
+                    memoryStatus[memId] = status;
+                }
+            }
+        }
+
+        if (memoryStatus.Count > 0)
+        {
+            SetMemoryAvailability(memoryStatus);
         }
 
         if (!changed)
