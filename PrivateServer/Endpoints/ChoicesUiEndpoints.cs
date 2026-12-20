@@ -9,17 +9,19 @@ public sealed record BranchChoiceViewDto(
     long SceneId,
     long BranchMasterId,
     long? EpisodeId,
+    int EpisodeOrder,
     long? ChapterId,
     string ChapterLabel,
     string EpisodeLabel,
     string Category,
     long? SelectedSelectionId,
     bool IsExplicitlySaved,
+    string? PreviewText,
     IReadOnlyList<ChoiceOptionDto> Options);
 
 public static class ChoicesUiEndpoints
 {
-    private sealed record EpisodeMeta(long EpisodeId, long? ChapterId, string Label, string Title);
+    private sealed record EpisodeMeta(long EpisodeId, long? ChapterId, int Order, string Label, string Title);
 
     private sealed class CatalogCache
     {
@@ -31,10 +33,14 @@ public static class ChoicesUiEndpoints
 
     public static IEndpointRouteBuilder MapChoicesUiEndpoints(
         this IEndpointRouteBuilder app,
-        string masterDataPath)
+        string masterDataPath,
+        string? cacheRoot = null)
     {
         var catalogGate = new object();
         CatalogCache? cached = null;
+        string scenesDir = string.IsNullOrWhiteSpace(cacheRoot)
+            ? string.Empty
+            : Path.Combine(Path.GetFullPath(cacheRoot), "episode_scenes");
 
         CatalogCache GetCatalog()
         {
@@ -114,21 +120,31 @@ public static class ChoicesUiEndpoints
                 bool isSaved = savedByBranch.TryGetValue(branchId, out SceneBranchRecord? rec);
                 long selectedId = isSaved ? rec!.SelectionId : opts[0].SelectionId;
                 long sceneId = isSaved ? rec!.SceneId : (epId is long e ? e * 100L + 1L : 0L);
+                string? preview = TryReadScenePreview(scenesDir, sceneId);
 
                 views.Add(new BranchChoiceViewDto(
                     sceneId,
                     branchId,
                     epId,
+                    ep?.Order ?? 0,
                     chId,
                     chapterLabel,
                     episodeLabel,
                     cat,
                     selectedId,
                     isSaved,
+                    preview,
                     opts));
             }
 
-            return Results.Json(views);
+            List<BranchChoiceViewDto> ordered = views
+                .OrderBy(v => v.ChapterId ?? long.MaxValue)
+                .ThenBy(v => v.EpisodeOrder)
+                .ThenBy(v => v.EpisodeId ?? long.MaxValue)
+                .ThenBy(v => v.BranchMasterId)
+                .ToList();
+
+            return Results.Json(ordered);
         });
 
         app.MapGet("/sandbox/choices-ui", () => Results.Content(ChoicesUiHtml, "text/html; charset=utf-8"));
@@ -185,7 +201,8 @@ public static class ChoicesUiEndpoints
                 long? chId = row[1] is not null && TryToLong(row[1], out long c) ? c : null;
                 string label = Convert.ToString(row[2]) ?? string.Empty;
                 string title = Convert.ToString(row[3]) ?? string.Empty;
-                episodesById[epId] = new EpisodeMeta(epId, chId, label, title);
+                int order = row.Length >= 5 && TryToLong(row[4], out long o) ? (int)o : 0;
+                episodesById[epId] = new EpisodeMeta(epId, chId, order, label, title);
             }
             else if (tag == 16 && row.Length >= 3 && TryToLong(row[0], out long chapId))
             {
@@ -193,7 +210,9 @@ public static class ChoicesUiEndpoints
                 string name = Convert.ToString(row[2]) ?? string.Empty;
                 string combined = string.IsNullOrWhiteSpace(part)
                     ? name
-                    : (string.IsNullOrWhiteSpace(name) ? part : $"{name} ({part})");
+                    : (string.IsNullOrWhiteSpace(name) || string.Equals(part, name, StringComparison.OrdinalIgnoreCase)
+                        ? part
+                        : $"{part} — {name}");
                 chaptersById[chapId] = string.IsNullOrWhiteSpace(combined) ? $"Chapter {chapId}" : combined;
             }
         }
@@ -261,6 +280,58 @@ public static class ChoicesUiEndpoints
         }
 
         return "other";
+    }
+
+    private static string? TryReadScenePreview(string scenesDir, long sceneId)
+    {
+        if (string.IsNullOrEmpty(scenesDir) || sceneId <= 0)
+        {
+            return null;
+        }
+
+        string path = Path.Combine(scenesDir, $"{sceneId}.bin");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            byte[] raw = File.ReadAllBytes(path);
+            if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B)
+            {
+                using var input = new MemoryStream(raw);
+                using var gz = new System.IO.Compression.GZipStream(input, System.IO.Compression.CompressionMode.Decompress);
+                using var output = new MemoryStream();
+                gz.CopyTo(output);
+                raw = output.ToArray();
+            }
+
+            object?[] frames = MessagePack.MessagePackSerializer.Deserialize<object?[]>(
+                raw,
+                ApiEnvelope.CompressedOptions) ?? Array.Empty<object?>();
+            foreach (object? f in frames.Take(8))
+            {
+                if (f is object?[] arr && arr.Length > 4 && arr[4] is string json && !string.IsNullOrWhiteSpace(json))
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(json);
+                    if (doc.RootElement.TryGetProperty("Phrase", out var phrase) &&
+                        phrase.TryGetProperty("Text", out var textProp))
+                    {
+                        string? text = textProp.GetString()?.Replace('\n', ' ').Trim();
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            return text.Length > 95 ? text[..95] + "…" : text;
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
     }
 
     private static bool TryToLong(object? val, out long result)
@@ -375,19 +446,20 @@ function render(items) {
 
   const groups = new Map();
   for (const item of items) {
-    if (!groups.has(item.chapterLabel)) groups.set(item.chapterLabel, []);
-    groups.get(item.chapterLabel).push(item);
+    const key = item.chapterId != null ? `${item.chapterId}|${item.chapterLabel}` : `x|${item.chapterLabel}`;
+    if (!groups.has(key)) groups.set(key, { label: item.chapterLabel, entries: [] });
+    groups.get(key).entries.push(item);
   }
 
-  for (const [chapterLabel, entries] of groups) {
+  for (const group of groups.values()) {
     const sec = document.createElement('div');
     sec.className = 'chapter';
     const title = document.createElement('div');
     title.className = 'chapter-title';
-    title.textContent = chapterLabel;
+    title.textContent = group.label;
     sec.appendChild(title);
 
-    for (const item of entries) {
+    for (const item of group.entries) {
       const card = document.createElement('div');
       card.className = 'card';
 
@@ -408,6 +480,16 @@ function render(items) {
         meta.appendChild(resetBtn);
       }
 
+      card.appendChild(meta);
+
+      if (item.previewText) {
+        const prev = document.createElement('div');
+        prev.className = 'sub';
+        prev.style.marginBottom = '8px';
+        prev.textContent = `"${item.previewText}"`;
+        card.appendChild(prev);
+      }
+
       const opts = document.createElement('div');
       opts.className = 'opts';
       for (const o of item.options) {
@@ -419,7 +501,6 @@ function render(items) {
         opts.appendChild(btn);
       }
 
-      card.appendChild(meta);
       card.appendChild(opts);
       sec.appendChild(card);
     }

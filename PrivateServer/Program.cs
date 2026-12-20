@@ -113,7 +113,7 @@ app.MapEconomyAndActivityEndpoints();
 app.MapBattleMazeAndArenaEndpoints();
 app.MapAuthAndBootEndpoints();
 app.MapEpisodeEndpoints(cacheRoot);
-app.MapChoicesUiEndpoints(masterPath);
+app.MapChoicesUiEndpoints(masterPath, cacheRoot);
 app.MapCdnProxyEndpoints(cacheRoot, masterPath);
 
 app.Logger.LogInformation("Story Choices UI: http://127.0.0.1:5055/sandbox/choices-ui");
