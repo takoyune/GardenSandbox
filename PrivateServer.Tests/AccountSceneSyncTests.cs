@@ -221,6 +221,39 @@ public sealed class AccountSceneSyncTests : IDisposable
         Assert.Equal(0, httpCalls);
     }
 
+    [Fact]
+    public void TryValidateSceneBin_RejectsStrippedEmptyScenePayload()
+    {
+        var frames = Enumerable.Range(1, 20)
+            .Select(i => (object?)new object?[] { i, 10310101L, null, null, i == 1 ? "{\"Phrase\":{\"TitleAssetId\":\"title\"}}" : "" })
+            .ToArray();
+        byte[] stripped = MessagePack.MessagePackSerializer.Serialize(frames, ApiEnvelope.CompressedOptions);
+
+        bool ok = BestHttpCacheSync.TryValidateSceneBin(stripped, 10310101L, out string reason);
+        Assert.False(ok);
+        Assert.Contains("empty/stripped", reason, StringComparison.OrdinalIgnoreCase);
+
+        string stubPath = Path.Combine(_tempDir, "10310101.bin");
+        File.WriteAllBytes(stubPath, stripped);
+        Assert.True(BestHttpCacheSync.IsSceneBinEmptyOrStub(stubPath));
+    }
+
+    [Fact]
+    public void TryValidateSceneBin_AcceptsPopulatedScenePayload()
+    {
+        var frames = Enumerable.Range(1, 10)
+            .Select(i => (object?)new object?[] { i, 10270301L, null, null, $"{{\"Phrase\":{{\"Text\":\"Line {i}\"}}}}" })
+            .ToArray();
+        byte[] valid = MessagePack.MessagePackSerializer.Serialize(frames, ApiEnvelope.CompressedOptions);
+
+        bool ok = BestHttpCacheSync.TryValidateSceneBin(valid, 10270301L, out string reason);
+        Assert.True(ok, reason);
+
+        string validPath = Path.Combine(_tempDir, "10270301.bin");
+        File.WriteAllBytes(validPath, valid);
+        Assert.False(BestHttpCacheSync.IsSceneBinEmptyOrStub(validPath));
+    }
+
     private static HttpResponseMessage MsgPackOkResponse(object? result)
     {
         byte[] bytes = ApiEnvelope.Encode(ApiResponse<object?>.Ok(result));

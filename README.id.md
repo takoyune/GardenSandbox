@@ -1,8 +1,8 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.0.9-blue)
+![Release](https://img.shields.io/badge/release-v1.1.1-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.81-green)
-![Scenes](https://img.shields.io/badge/scenes-1%2C125%20%2F%201%2C303-orange)
+![Scenes](https://img.shields.io/badge/scenes-1%2C087%20%2F%201%2C303-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 
 **Bahasa:** [English](README.md) | **Bahasa Indonesia**
@@ -54,7 +54,7 @@ Server sandbox offline lokal, dual-sync scene `.bin`, pengelola pilihan Main Sto
 |---|---|---|
 | Karakter, Memory, Max Rank | Berfungsi | Dibuka lokal lewat `UnlockAllBuilder`. |
 | Main / Event / Character Episodes | Berfungsi | Memutar script `.bin` lokal atau unduhan otomatis + proxy art/suara/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` (`[Local]` atau `[GitHub]`). **`1,125` / `1,303`** tersedia. |
+| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` (`[Local]` atau `[GitHub]`). **`1,087` / `1,303`** tersedia. |
 | Pengelola Pilihan Main Story | Berfungsi | Pilihan permanen (`SceneBranchMaster`) lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Party, Upgrade, Affection | Berfungsi | Disimpan lokal di `private_save.json`. |
 | Maze Battle / Pilihan Rute | Berfungsi | Simulasi offline & progresi relic/rute. |
