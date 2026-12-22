@@ -187,8 +187,84 @@ public static class BestHttpCacheSync
             return false;
         }
 
+        if (IsEmptyOrStubPayload(payload, out int totalFrames, out int nonEmptyFrames))
+        {
+            reason = $"empty/stripped scene payload ({nonEmptyFrames}/{totalFrames} non-empty frames)";
+            return false;
+        }
+
         reason = string.Empty;
         return true;
+    }
+
+    public static bool IsSceneBinEmptyOrStub(string filePath)
+    {
+        try
+        {
+            if (!File.Exists(filePath))
+            {
+                return true;
+            }
+
+            byte[] raw = File.ReadAllBytes(filePath);
+            if (raw.Length == 0)
+            {
+                return true;
+            }
+
+            byte[] payload = raw;
+            if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B)
+            {
+                using var input = new MemoryStream(raw);
+                using var gzip = new GZipStream(input, CompressionMode.Decompress);
+                using var output = new MemoryStream();
+                gzip.CopyTo(output);
+                payload = output.ToArray();
+            }
+
+            return IsEmptyOrStubPayload(payload, out _, out _);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsEmptyOrStubPayload(byte[] payload, out int totalFrames, out int nonEmptyFrames)
+    {
+        totalFrames = 0;
+        nonEmptyFrames = 0;
+
+        object? decoded;
+        try
+        {
+            decoded = MessagePackSerializer.Deserialize<object?>(payload, CompressedMsgPackOptions);
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (decoded is not IList outer)
+        {
+            return false;
+        }
+
+        totalFrames = outer.Count;
+        foreach (object? item in outer)
+        {
+            if (item is IList frame && frame.Count > 4 && frame[4] is not null)
+            {
+                string? s = frame[4] as string ?? Convert.ToString(frame[4]);
+                if (!string.IsNullOrWhiteSpace(s))
+                {
+                    nonEmptyFrames++;
+                }
+            }
+        }
+
+        // Catch stripped/blank scripts like Chapter 10 / Epilogue (20-284 frames with 0-4 non-empty JSON entries).
+        return totalFrames > 5 && nonEmptyFrames <= 5;
     }
 
     public static long? TryExtractSceneId(byte[] raw)

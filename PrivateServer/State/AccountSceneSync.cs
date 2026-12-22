@@ -148,11 +148,15 @@ public static class AccountSceneSync
         Directory.CreateDirectory(scenesCacheDir);
 
         List<long> missingLocally = allSceneIds
-            .Where(id => !File.Exists(Path.Combine(scenesCacheDir, $"{id}.bin")))
+            .Where(id =>
+            {
+                string p = Path.Combine(scenesCacheDir, $"{id}.bin");
+                return !File.Exists(p) || BestHttpCacheSync.IsSceneBinEmptyOrStub(p);
+            })
             .ToList();
         int alreadyCached = allSceneIds.Count - missingLocally.Count;
 
-        output.WriteLine($"SceneMaster total: {allSceneIds.Count}, already cached: {alreadyCached}, to check: {missingLocally.Count}");
+        output.WriteLine($"SceneMaster total: {allSceneIds.Count} (all story/event/character/memory), valid cached: {alreadyCached}, to check: {missingLocally.Count}");
         if (missingLocally.Count == 0)
         {
             return new SyncReport(true, allSceneIds.Count, alreadyCached, 0, 0, 0);
@@ -188,9 +192,10 @@ public static class AccountSceneSync
                 break;
             }
 
-            string? bearerToken = await TryLoginWorldAsync(http, backendUrl.TrimEnd('/'), authBearer, worldId, ct);
+            (string? bearerToken, string? loginError) = await TryLoginWorldAsync(http, backendUrl.TrimEnd('/'), authBearer, worldId, ct);
             if (string.IsNullOrWhiteSpace(bearerToken))
             {
+                output.WriteLine($"[WARN] Skipping {worldName} (id={worldId}): login failed ({loginError ?? "empty session token"}).");
                 continue;
             }
 
@@ -243,6 +248,7 @@ public static class AccountSceneSync
                             else
                             {
                                 string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
+                                bool replacingStub = File.Exists(destPath) && BestHttpCacheSync.IsSceneBinEmptyOrStub(destPath);
                                 string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
                                 await File.WriteAllBytesAsync(tmpPath, bytes, ct);
                                 File.Move(tmpPath, destPath, overwrite: true);
@@ -251,7 +257,14 @@ public static class AccountSceneSync
                                 gotScene = true;
 
                                 bool exportedNew = false;
-                                if (!string.IsNullOrWhiteSpace(communityScenesUrl))
+                                if (replacingStub)
+                                {
+                                    Directory.CreateDirectory(scenesToUploadDir);
+                                    await File.WriteAllBytesAsync(Path.Combine(scenesToUploadDir, $"{sceneId}.bin"), bytes, ct);
+                                    exported++;
+                                    exportedNew = true;
+                                }
+                                else if (!string.IsNullOrWhiteSpace(communityScenesUrl))
                                 {
                                     string checkUrl = communityScenesUrl.TrimEnd('/') + "/" + sceneId + ".bin";
                                     try
@@ -401,7 +414,7 @@ public static class AccountSceneSync
         return worlds;
     }
 
-    private static async Task<string?> TryLoginWorldAsync(
+    private static async Task<(string? Token, string? Error)> TryLoginWorldAsync(
         HttpClient http,
         string backendUrl,
         string authBearer,
@@ -412,18 +425,21 @@ public static class AccountSceneSync
         {
             using var loginReq = BuildApiRequest(HttpMethod.Post, $"{backendUrl}/api/worlds/{worldId}/login", Array.Empty<byte>(), authBearer);
             using HttpResponseMessage loginResp = await http.SendAsync(loginReq, ct);
+            byte[] respBytes = await loginResp.Content.ReadAsByteArrayAsync(ct);
             if (!loginResp.IsSuccessStatusCode)
             {
-                return null;
+                string detail = TryFormatEnvelopeError(respBytes) ?? $"HTTP {(int)loginResp.StatusCode}";
+                return (null, detail);
             }
 
-            ApiResponse<object?[]> loginEnv = ApiEnvelope.Decode<object?[]>(await loginResp.Content.ReadAsByteArrayAsync(ct));
+            ApiResponse<object?[]> loginEnv = ApiEnvelope.Decode<object?[]>(respBytes);
             object?[]? sessionToken = loginEnv.Result;
-            return sessionToken is { Length: > 1 } ? sessionToken[1]?.ToString() : null;
+            string? token = sessionToken is { Length: > 1 } ? sessionToken[1]?.ToString() : null;
+            return string.IsNullOrWhiteSpace(token) ? (null, "missing session token in login response") : (token, null);
         }
-        catch
+        catch (Exception ex)
         {
-            return null;
+            return (null, ex.Message);
         }
     }
 
