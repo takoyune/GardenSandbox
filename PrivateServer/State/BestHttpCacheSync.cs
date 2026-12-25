@@ -8,7 +8,7 @@ namespace PrivateServer.State;
 
 /// <summary>
 /// Scans the official client's BestHTTP LocalCache/Content folder on startup and
-/// imports cached episode `.bin` scripts (and `master_data.bin` if missing).
+/// imports cached episode `.bin` scripts (and `master_data.bin` when missing or newer).
 /// </summary>
 public static class BestHttpCacheSync
 {
@@ -59,9 +59,10 @@ public static class BestHttpCacheSync
         int imported = 0;
         int skipped = 0;
         int masterCandidates = 0;
-        bool needsMaster = !string.IsNullOrWhiteSpace(masterDataDestPath) && !File.Exists(masterDataDestPath);
+        bool trackMaster = !string.IsNullOrWhiteSpace(masterDataDestPath);
         string? newestMasterCandidate = null;
         DateTime newestMasterTime = DateTime.MinValue;
+        long newestMasterLength = -1;
 
         foreach (string cacheFile in Directory.EnumerateFiles(bestHttpContentDir, "content.cache", SearchOption.AllDirectories))
         {
@@ -92,29 +93,44 @@ public static class BestHttpCacheSync
                 continue;
             }
 
-            if (needsMaster && IsMasterData(raw))
+            if (trackMaster && IsMasterData(raw))
             {
                 masterCandidates++;
                 DateTime mtime = File.GetLastWriteTimeUtc(cacheFile);
-                if (mtime >= newestMasterTime)
+                if (mtime > newestMasterTime || (mtime == newestMasterTime && raw.LongLength > newestMasterLength))
                 {
                     newestMasterTime = mtime;
+                    newestMasterLength = raw.LongLength;
                     newestMasterCandidate = cacheFile;
                 }
             }
         }
 
         bool masterImported = false;
-        if (needsMaster && newestMasterCandidate is not null && masterDataDestPath is not null)
+        if (trackMaster && newestMasterCandidate is not null && masterDataDestPath is not null)
         {
-            string? masterDir = Path.GetDirectoryName(masterDataDestPath);
-            if (!string.IsNullOrEmpty(masterDir))
+            bool shouldImport = !File.Exists(masterDataDestPath);
+            if (!shouldImport)
             {
-                Directory.CreateDirectory(masterDir);
+                DateTime existingTime = File.GetLastWriteTimeUtc(masterDataDestPath);
+                shouldImport = newestMasterTime > existingTime;
             }
 
-            WriteAtomic(masterDataDestPath, File.ReadAllBytes(newestMasterCandidate));
-            masterImported = true;
+            if (shouldImport)
+            {
+                byte[] candidateBytes = File.ReadAllBytes(newestMasterCandidate);
+                if (!File.Exists(masterDataDestPath) || !candidateBytes.AsSpan().SequenceEqual(File.ReadAllBytes(masterDataDestPath)))
+                {
+                    string? masterDir = Path.GetDirectoryName(masterDataDestPath);
+                    if (!string.IsNullOrEmpty(masterDir))
+                    {
+                        Directory.CreateDirectory(masterDir);
+                    }
+
+                    WriteAtomic(masterDataDestPath, candidateBytes, overwrite: true);
+                    masterImported = true;
+                }
+            }
         }
 
         logger?.LogInformation(
@@ -393,10 +409,10 @@ public static class BestHttpCacheSync
         }
     }
 
-    private static void WriteAtomic(string destPath, byte[] bytes)
+    private static void WriteAtomic(string destPath, byte[] bytes, bool overwrite = false)
     {
         string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllBytes(tmpPath, bytes);
-        File.Move(tmpPath, destPath, overwrite: false);
+        File.Move(tmpPath, destPath, overwrite: overwrite);
     }
 }

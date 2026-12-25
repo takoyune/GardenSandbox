@@ -101,6 +101,33 @@ public sealed class BestHttpCacheSyncTests : IDisposable
     }
 
     [Fact]
+    public void Sync_ReplacesExistingMasterData_WhenCacheHasNewerCopy()
+    {
+        string bestHttpDir = Path.Combine(_tempDir, "BestHttpContent");
+        string scenesDir = Path.Combine(_tempDir, "episode_scenes");
+        string masterDest = Path.Combine(_tempDir, "master_data.bin");
+        Directory.CreateDirectory(Path.Combine(bestHttpDir, "m_new"));
+
+        byte[] oldMaster = SerializeMsgPack(new object?[] { new byte[600_000], "old" });
+        File.WriteAllBytes(masterDest, oldMaster);
+        File.SetLastWriteTimeUtc(masterDest, DateTime.UtcNow.AddHours(-2));
+
+        byte[] newMaster = SerializeMsgPack(new object?[] { new byte[600_000], "new" });
+        string cacheFile = Path.Combine(bestHttpDir, "m_new", "content.cache");
+        File.WriteAllBytes(cacheFile, newMaster);
+        File.SetLastWriteTimeUtc(cacheFile, DateTime.UtcNow.AddHours(-1));
+
+        BestHttpCacheSync.SyncSummary updated = BestHttpCacheSync.Sync(bestHttpDir, scenesDir, masterDest);
+        Assert.True(updated.MasterDataImported);
+        Assert.Equal(newMaster, File.ReadAllBytes(masterDest));
+
+        // Same content even with a newer timestamp should not rewrite.
+        File.SetLastWriteTimeUtc(cacheFile, DateTime.UtcNow.AddMinutes(5));
+        BestHttpCacheSync.SyncSummary unchanged = BestHttpCacheSync.Sync(bestHttpDir, scenesDir, masterDest);
+        Assert.False(unchanged.MasterDataImported);
+    }
+
+    [Fact]
     public void Sync_ExtractsRawMsgPackMasterData_WhenNotGzipped()
     {
         string bestHttpDir = Path.Combine(_tempDir, "BestHttpContent");
