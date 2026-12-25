@@ -54,7 +54,7 @@ Server sandbox offline lokal, dual-sync scene `.bin`, pengelola pilihan Main Sto
 |---|---|---|
 | Karakter, Memory, Max Rank | Berfungsi | Dibuka lokal lewat `UnlockAllBuilder`. |
 | Main / Event / Character Episodes | Berfungsi | Memutar script `.bin` lokal atau unduhan otomatis + proxy art/suara/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` (`[Local]` atau `[GitHub]`). **`1,127` / `1,307`** tersedia. |
+| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` (`[Local]` atau `[GitHub]`). **`1,131` / `1,307`** tersedia. |
 | Pengelola Pilihan Main Story | Berfungsi | Pilihan permanen (`SceneBranchMaster`) lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Party, Upgrade, Affection | Berfungsi | Disimpan lokal di `private_save.json`. |
 | Maze Battle / Pilihan Rute | Berfungsi | Simulasi offline & progresi relic/rute. |
