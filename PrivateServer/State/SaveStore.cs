@@ -54,6 +54,7 @@ public sealed class SaveStore
     private readonly Dictionary<long, List<(int Order, long EffectMasterId, long ItemMasterId, bool IsLocked, string Title, int EffectType, float EffectValue, int Rank)>> _pendingModuleGears = new();
     private readonly Dictionary<long, long> _episodeChapterByEpisodeId = new();
     private readonly List<(long RouteAChapterId, long RouteBChapterId, string ChapterLabel, string RouteATitle, string RouteARouteName, string RouteBTitle, string RouteBRouteName)> _routePairs = new();
+    private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
     private SaveProfile _profile;
 
     public SaveStore(string savePath, string? masterDataPath = null)
@@ -702,6 +703,24 @@ public sealed class SaveStore
         });
     }
 
+    public long ResolveEffectiveSceneId(long requestedSceneId)
+    {
+        lock (_sync)
+        {
+            if (_routeASceneToRouteBScene.TryGetValue(requestedSceneId, out var mapping))
+            {
+                bool useB = _profile.ChapterRoutes.TryGetValue(mapping.RouteAChapterId.ToString(), out string? r) &&
+                            string.Equals(r, "B", StringComparison.OrdinalIgnoreCase);
+                if (useB)
+                {
+                    return mapping.RouteBSceneId;
+                }
+            }
+
+            return requestedSceneId;
+        }
+    }
+
     public int ResetChapterRoutes()
     {
         return UpdateProfile(profile =>
@@ -858,7 +877,10 @@ public sealed class SaveStore
     {
         _episodeChapterByEpisodeId.Clear();
         _routePairs.Clear();
+        _routeASceneToRouteBScene.Clear();
         var routeChaptersByGroupOrder = new Dictionary<(long GroupId, int Order), List<(long ChapterId, string Label, string Title, string RouteName)>>();
+        var episodesByChapter = new Dictionary<long, List<(int Order, long EpisodeId)>>();
+        var scenesByEpisode = new Dictionary<long, List<long>>();
 
         foreach (object? entry in masterObjects)
         {
@@ -959,7 +981,25 @@ public sealed class SaveStore
             {
                 long epId = Convert.ToInt64(row[0]);
                 long chId = Convert.ToInt64(row[1]);
+                int epOrder = row.Count >= 5 && row[4] is not null ? Convert.ToInt32(row[4]) : 0;
                 _episodeChapterByEpisodeId[epId] = chId;
+                if (!episodesByChapter.TryGetValue(chId, out var chEps))
+                {
+                    chEps = new List<(int, long)>();
+                    episodesByChapter[chId] = chEps;
+                }
+                chEps.Add((epOrder, epId));
+            }
+            else if (tag == 13 && row.Count >= 2 && row[0] is not null && row[1] is not null)
+            {
+                long sceneId = Convert.ToInt64(row[0]);
+                long epId = Convert.ToInt64(row[1]);
+                if (!scenesByEpisode.TryGetValue(epId, out var sList))
+                {
+                    sList = new List<long>();
+                    scenesByEpisode[epId] = sList;
+                }
+                sList.Add(sceneId);
             }
             else if (tag == 16 && row.Count >= 9 && row[0] is not null && row[3] is not null && row[7] is not null)
             {
@@ -1014,14 +1054,38 @@ public sealed class SaveStore
                 entry.Value.OrderBy(x => x.ChapterId).ToList();
             if (items.Count >= 2)
             {
+                long routeACh = items[0].ChapterId;
+                long routeBCh = items[1].ChapterId;
                 _routePairs.Add((
-                    items[0].ChapterId,
-                    items[1].ChapterId,
+                    routeACh,
+                    routeBCh,
                     items[0].Label,
                     items[0].Title,
                     items[0].RouteName,
                     items[1].Title,
                     items[1].RouteName));
+
+                if (episodesByChapter.TryGetValue(routeACh, out var epsA) &&
+                    episodesByChapter.TryGetValue(routeBCh, out var epsB))
+                {
+                    var sortedA = epsA.OrderBy(x => x.Order).ThenBy(x => x.EpisodeId).ToList();
+                    var sortedB = epsB.OrderBy(x => x.Order).ThenBy(x => x.EpisodeId).ToList();
+                    int pairCount = Math.Min(sortedA.Count, sortedB.Count);
+                    for (int i = 0; i < pairCount; i++)
+                    {
+                        if (scenesByEpisode.TryGetValue(sortedA[i].EpisodeId, out var scA) &&
+                            scenesByEpisode.TryGetValue(sortedB[i].EpisodeId, out var scB))
+                        {
+                            var sA = scA.OrderBy(id => id).ToList();
+                            var sB = scB.OrderBy(id => id).ToList();
+                            int scCount = Math.Min(sA.Count, sB.Count);
+                            for (int j = 0; j < scCount; j++)
+                            {
+                                _routeASceneToRouteBScene[sA[j]] = (routeACh, sB[j]);
+                            }
+                        }
+                    }
+                }
             }
         }
     }

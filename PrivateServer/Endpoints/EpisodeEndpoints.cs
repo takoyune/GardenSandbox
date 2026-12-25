@@ -47,6 +47,8 @@ public static class EpisodeEndpoints
 
         app.MapGet("/api/episode/scenes/{sceneId:long}/dataSource", async (
             long sceneId,
+            SaveStore saveStore,
+            ILoggerFactory loggerFactory,
             IConfiguration config,
             IHttpClientFactory httpClientFactory,
             CancellationToken ct) =>
@@ -56,6 +58,14 @@ public static class EpisodeEndpoints
                 return Results.BadRequest("Invalid sceneId.");
             }
 
+            long effectiveSceneId = saveStore.ResolveEffectiveSceneId(sceneId);
+            if (effectiveSceneId != sceneId)
+            {
+                loggerFactory.CreateLogger("EpisodeEndpoints")
+                    .LogInformation("[RouteSwap] Requested scene {Requested} -> serving Route B scene {Effective}", sceneId, effectiveSceneId);
+            }
+
+            sceneId = effectiveSceneId;
             string cachedBinPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
             if (File.Exists(cachedBinPath))
             {
