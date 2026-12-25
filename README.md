@@ -54,7 +54,7 @@ Local offline sandbox server, dual-source `.bin` scene sync, Main Story choice m
 |---|---|---|
 | Characters, Memories, Max Rank | Working | Unlocked locally via `UnlockAllBuilder`. |
 | Main / Event / Character Episodes | Working | Plays local or auto-downloaded `.bin` scripts + proxied art/voice/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Partial | Needs the corresponding `.bin` file (`[Local]` or `[GitHub]`). **`1,087` / `1,303`** available. |
+| Memory (`40*`) & Special Memory (`50*`) | Partial | Needs the corresponding `.bin` file (`[Local]` or `[GitHub]`). **`1,127` / `1,307`** available. |
 | Main Story Choices Manager | Working | Permanent branches (`SceneBranchMaster` flag) via `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Party, Upgrades, Affection | Working | Saved locally in `private_save.json`. |
 | Maze Battle / Route Selection | Working | Offline simulation & relic/route progression. |
