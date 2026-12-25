@@ -37,6 +37,9 @@ public sealed class ChapterRouteTests : IDisposable
             new object?[] { 8, new object?[] { 100101L, 100101L, "Sec. 1, Ep. 1", "New Dawn", 1 } },
             new object?[] { 8, new object?[] { 100301L, 100103L, "Sec. 3, Ep. 1", "Results A", 1 } },
             new object?[] { 8, new object?[] { 100311L, 100104L, "Sec. 3, Ep. 1", "Results B", 1 } },
+            // Mtag 13: scenes for Route A and Route B
+            new object?[] { 13, new object?[] { 10030101L, 100301L, 1, 1, false, "Results A", null } },
+            new object?[] { 13, new object?[] { 10031101L, 100311L, 1, 1, false, "Results B", null } },
         };
         byte[] masterBytes = MessagePackSerializer.Serialize(
             new object?[] { masterObjects, "test" },
@@ -57,19 +60,22 @@ public sealed class ChapterRouteTests : IDisposable
         Assert.Contains(100101L, defaultEps);
         Assert.Contains(100301L, defaultEps);
         Assert.DoesNotContain(100311L, defaultEps);
+        Assert.Equal(10030101L, store.ResolveEffectiveSceneId(10030101L));
 
-        // Switch to Route B -> emits non-branching + Route B only (hides Route A)
+        // Switch to Route B -> emits non-branching + Route B only (hides Route A) and remaps sceneId
         store.SetChapterRoute(100103L, "B");
         HashSet<long> routeBEps = ExtractEmittedEpisodeIds(store);
         Assert.Contains(100101L, routeBEps);
         Assert.Contains(100311L, routeBEps);
         Assert.DoesNotContain(100301L, routeBEps);
+        Assert.Equal(10031101L, store.ResolveEffectiveSceneId(10030101L));
 
         // Reset -> back to Route A
         store.ResetChapterRoutes();
         HashSet<long> resetEps = ExtractEmittedEpisodeIds(store);
         Assert.Contains(100301L, resetEps);
         Assert.DoesNotContain(100311L, resetEps);
+        Assert.Equal(10030101L, store.ResolveEffectiveSceneId(10030101L));
     }
 
     private static HashSet<long> ExtractEmittedEpisodeIds(SaveStore store)
