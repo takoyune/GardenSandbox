@@ -1,8 +1,8 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.1.1-blue)
+![Release](https://img.shields.io/badge/release-v1.1.2-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.81-green)
-![Scenes](https://img.shields.io/badge/scenes-1%2C087%20%2F%201%2C303-orange)
+![Scenes](https://img.shields.io/badge/scenes-1%2C127%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 
 **Language:** **English** | [Bahasa Indonesia](README.id.md)
