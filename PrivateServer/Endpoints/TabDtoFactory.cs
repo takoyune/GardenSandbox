@@ -180,7 +180,7 @@ internal static class TabDtoFactory
             profile.User.Name,                   // [2] UserName
             "Local Brigade",                     // [3] CircleName
             null,                                // [4] WriteNil slot in UserProfileFormatter
-            13505L,                              // [5] ThumbnailFrameMasterId
+            8L,                                  // [5] ThumbnailFrameMasterId (Mtag 25)
             firstChar?.CharacterMasterId,        // [6] ThumbnailCharacterMasterId
             null,                                // [7] ThumbnailMemoryMasterId
             profile.User.Comment,                // [8] Comment
@@ -266,7 +266,7 @@ internal static class TabDtoFactory
             new object?[]
             {
                 profile.User.Id,
-                13505L,
+                8L,
                 profile.Characters.FirstOrDefault()?.CharacterMasterId,
                 rentalMem,
                 rentalMem,
