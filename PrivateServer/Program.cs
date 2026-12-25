@@ -117,6 +117,31 @@ app.MapChoicesUiEndpoints(masterPath, cacheRoot);
 app.MapCdnProxyEndpoints(cacheRoot, masterPath);
 
 app.Logger.LogInformation("Story Choices UI: http://127.0.0.1:5055/sandbox/choices-ui");
+
+if (!AppDomain.CurrentDomain.FriendlyName.Contains("testhost", StringComparison.OrdinalIgnoreCase) &&
+    !string.Equals(app.Configuration["PrivateServer:DisableUpdateCheck"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    string currentVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+    _ = Task.Run(async () =>
+    {
+        UpdateChecker.UpdateCheckResult update = await UpdateChecker.CheckAsync(currentVersion);
+        if (update.UpdateAvailable && update.LatestVersion is not null)
+        {
+            app.Logger.LogWarning(
+                "[UpdateCheck] New GardenSandbox release available: {Current} -> {Latest}. Run Update_GardenSandbox.bat or visit {Url}",
+                update.CurrentVersion,
+                update.LatestVersion,
+                update.ReleaseUrl);
+        }
+        else if (update.LatestVersion is not null)
+        {
+            app.Logger.LogInformation(
+                "[UpdateCheck] Up to date ({Current}).",
+                update.CurrentVersion);
+        }
+    });
+}
+
 app.Run();
 
 static string ResolveMasterDataPath(IConfiguration config)

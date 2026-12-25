@@ -30,6 +30,33 @@ if not exist "doorstop_config.ini" (
 )
 
 echo Starting GardenSandbox ^(private_server.exe^) on http://127.0.0.1:5055...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "try {" ^
+  "  $exe = Join-Path '%~dp0' 'private_server.exe';" ^
+  "  $pv = (Get-Item $exe).VersionInfo.ProductVersion;" ^
+  "  $curRaw = if ($pv) { ($pv -split '\+|-')[0] } else { '' };" ^
+  "  if ($curRaw) {" ^
+  "    $req = [System.Net.HttpWebRequest]::Create('https://github.com/takoyune/GardenSandbox/releases/latest');" ^
+  "    $req.Method = 'HEAD'; $req.AllowAutoRedirect = $false; $req.Timeout = 2500; $req.UserAgent = 'GardenSandbox-Launcher';" ^
+  "    $loc = $null;" ^
+  "    try { $r = $req.GetResponse(); $loc = $r.Headers['Location']; $r.Close() } catch [System.Net.WebException] { if ($_.Exception.Response) { $loc = $_.Exception.Response.Headers['Location']; $_.Exception.Response.Close() } }" ^
+  "    if ($loc -and $loc -match '/releases/tag/v?(\d+\.\d+\.\d+)') {" ^
+  "      $latRaw = $Matches[1];" ^
+  "      if ([version]$latRaw -gt [version]$curRaw) {" ^
+  "        Write-Host '';" ^
+  "        Write-Host ('[UPDATE] New GardenSandbox version available: v' + $curRaw + ' -> v' + $latRaw) -ForegroundColor Yellow;" ^
+  "        Write-Host '         Download: https://github.com/takoyune/GardenSandbox/releases/latest' -ForegroundColor Yellow;" ^
+  "        $ans = Read-Host '         Run Update_GardenSandbox.bat now? [y/N]';" ^
+  "        if ($ans -match '^(y|yes)$') { exit 42 }" ^
+  "        Write-Host '';" ^
+  "      }" ^
+  "    }" ^
+  "  }" ^
+  "} catch {}"
+if errorlevel 42 (
+    call "%~dp0Update_GardenSandbox.bat"
+    exit /b 0
+)
 echo ^(Auto-syncing local BestHTTP episode cache and master_data.bin on startup...^)
 echo ^(Note: First launch or after a game update takes 1-3 minutes while BepInEx generates interop files before the game window appears.^)
 
