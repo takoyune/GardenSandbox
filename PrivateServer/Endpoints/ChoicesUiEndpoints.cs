@@ -3,6 +3,8 @@ using PrivateServer.State;
 
 namespace PrivateServer.Endpoints;
 
+public sealed record SetChapterRouteRequest(long RouteAChapterId, string Route);
+
 public sealed record ChoiceOptionDto(long SelectionId, string Text);
 
 public sealed record BranchChoiceViewDto(
@@ -166,6 +168,26 @@ public static class ChoicesUiEndpoints
                 .ToList();
 
             return Results.Json(ordered);
+        });
+
+        app.MapGet("/sandbox/routes", (SaveStore saveStore) => Results.Json(saveStore.GetChapterRoutePairs()));
+
+        app.MapPost("/sandbox/routes/set", (SetChapterRouteRequest req, SaveStore saveStore) =>
+        {
+            if (req.RouteAChapterId <= 0)
+            {
+                return Results.BadRequest(new { error = "routeAChapterId must be > 0" });
+            }
+
+            string route = string.Equals(req.Route?.Trim(), "B", StringComparison.OrdinalIgnoreCase) ? "B" : "A";
+            saveStore.SetChapterRoute(req.RouteAChapterId, route);
+            return Results.Json(new { ok = true, req.RouteAChapterId, route });
+        });
+
+        app.MapPost("/sandbox/routes/reset", (SaveStore saveStore) =>
+        {
+            int cleared = saveStore.ResetChapterRoutes();
+            return Results.Json(new { ok = true, cleared });
         });
 
         app.MapGet("/sandbox/choices-ui", () => Results.Content(ChoicesUiHtml, "text/html; charset=utf-8"));
@@ -377,46 +399,351 @@ public static class ChoicesUiEndpoints
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>GardenSandbox — Story Choices by Chapter</title>
+<title>GardenSandbox — Story Controls</title>
 <style>
-  body { font-family: "Segoe UI", system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px; }
-  .wrap { max-width: 900px; margin: 0 auto; }
-  h1 { margin: 0 0 6px; font-size: 22px; color: #f8fafc; }
-  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 16px; }
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  .tab { padding: 7px 14px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; cursor: pointer; font-size: 13px; }
-  .tab.active { background: #2563eb; border-color: #3b82f6; color: #fff; font-weight: 600; }
-  .bar { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
-  input[type=text] { flex: 1; min-width: 220px; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 14px; }
-  button { padding: 8px 14px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; cursor: pointer; font-size: 13px; }
-  button:hover { background: #334155; }
-  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
-  button.danger { background: #7f1d1d; border-color: #991b1b; color: #fee2e2; }
-  .chapter { margin-bottom: 20px; }
-  .chapter-title { font-size: 15px; font-weight: 700; color: #7dd3fc; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #334155; }
-  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 12px 15px; margin-bottom: 10px; display: flex; gap: 14px; align-items: flex-start; }
-  .thumb { width: 168px; height: 95px; object-fit: cover; border-radius: 8px; border: 1px solid #334155; background: #0f172a; flex-shrink: 0; }
+  :root {
+    --bg: #111214;
+    --surface: #181a1f;
+    --surface-2: #20232a;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --text: #eceef2;
+    --muted: #8b92a1;
+    --faint: #636978;
+    --accent: #e86f9a;
+    --accent-soft: rgba(232, 111, 154, 0.14);
+    --accent-line: rgba(232, 111, 154, 0.42);
+    --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 32px 20px 64px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 24px;
+  }
+  .brand { font-family: var(--mono); font-size: 12px; color: var(--faint); margin-bottom: 4px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -0.02em; color: #f6f7f9; }
+  .hint { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+
+  /* Segmented View Switch */
+  .view-switch {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    gap: 4px;
+  }
+  .view-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  .view-btn:hover { color: var(--text); }
+  .view-btn.active {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--line-strong);
+  }
+  .view-btn .n {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--faint);
+  }
+  .view-btn.active .n { color: var(--accent); }
+  .view-btn:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .toolbar .summary {
+    font-size: 13px;
+    color: var(--muted);
+    margin-right: auto;
+  }
+  input[type=text] {
+    flex: 1;
+    min-width: 240px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+  }
+  input[type=text]::placeholder { color: var(--faint); }
+  .btn {
+    appearance: none;
+    padding: 8px 13px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
+  .btn-quiet {
+    background: transparent;
+    color: var(--muted);
+    border-color: transparent;
+  }
+  .btn-quiet:hover { color: var(--text); background: var(--surface); border-color: var(--line); }
+
+  /* Routes Grid */
+  .routes-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 720px) {
+    .routes-grid { grid-template-columns: 1fr; }
+  }
+  .route-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .route-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .route-ch {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .route-state {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--faint);
+  }
+  .route-state.is-b { color: var(--accent); }
+  .route-options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .route-opt {
+    appearance: none;
+    text-align: left;
+    padding: 10px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+  }
+  .route-opt:hover { border-color: var(--line-strong); color: var(--text); }
+  .route-opt.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    color: var(--text);
+  }
+  .route-opt .key {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--faint);
+    display: block;
+    margin-bottom: 3px;
+  }
+  .route-opt.selected .key { color: var(--accent); }
+  .route-opt .name {
+    font-size: 13px;
+    font-weight: 600;
+    display: block;
+    line-height: 1.3;
+  }
+  .route-opt .ep-title {
+    font-size: 11px;
+    color: var(--muted);
+    display: block;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Dialogue Choices */
+  .chapter { margin-bottom: 24px; }
+  .chapter-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 0 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  /* Nested sub-items (Dialogue Choices under a Chapter Route) */
+  .sub-choices {
+    margin: 2px 0 0 18px;
+    padding-left: 16px;
+    border-left: 2px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sub-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--faint);
+    margin: 4px 0 2px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .thumb {
+    width: 160px;
+    height: 90px;
+    object-fit: cover;
+    border-radius: 9px;
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  @media (max-width: 600px) {
+    .card { flex-direction: column; }
+    .thumb { width: 100%; height: 150px; }
+  }
   .card-body { flex: 1; min-width: 0; }
-  .meta { font-size: 13px; color: #e2e8f0; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .badge { font-size: 11px; color: #94a3b8; font-weight: 400; margin-left: 8px; }
-  .badge.saved { color: #38bdf8; }
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .ep-label { font-size: 14px; font-weight: 600; color: var(--text); }
+  .status {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--faint);
+    margin-left: 8px;
+    font-weight: 400;
+  }
+  .status.saved { color: var(--accent); }
+  .preview {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0 0 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .opts { display: flex; flex-wrap: wrap; gap: 8px; }
-  .opt { padding: 7px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; cursor: pointer; font-size: 13px; }
-  .opt.selected { background: #0ea5e9; border-color: #38bdf8; color: #082f49; font-weight: 600; }
-  .empty { color: #94a3b8; padding: 18px; text-align: center; background: #1e293b; border-radius: 10px; border: 1px dashed #334155; }
-  .toast { position: fixed; bottom: 18px; right: 18px; background: #0284c7; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; }
+  .opt {
+    appearance: none;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+  }
+  .opt:hover { border-color: var(--line-strong); color: var(--text); }
+  .opt.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .empty {
+    color: var(--muted);
+    font-size: 13px;
+    padding: 28px;
+    text-align: center;
+    background: var(--surface);
+    border-radius: 14px;
+    border: 1px solid var(--line);
+  }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--surface-2);
+    border: 1px solid var(--accent-line);
+    color: var(--text);
+    padding: 9px 14px;
+    border-radius: 9px;
+    font-size: 13px;
+    display: none;
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>Main Story Choices</h1>
-  <div class="sub">Only permanent choices that can normally be picked once (and affect the story) are listed in order below. Option 1 is highlighted by default until you switch it. Restart the game or re-enter the episode after changing a choice.</div>
-  <div class="bar">
-    <input id="q" type="text" placeholder="Filter by chapter, episode, or choice text (e.g. Rami, Shirona)..." />
-    <button class="primary" onclick="load()">Search</button>
-    <button class="danger" onclick="resetAll()">Reset All to Default</button>
+  <header>
+    <div>
+      <div class="brand">GardenSandbox · 127.0.0.1:5055</div>
+      <h1>Story Choices</h1>
+      <p class="hint">Pick Route A/B and story choices for each chapter. Changes save immediately — restart the game to apply.</p>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <input id="q" type="text" placeholder="Filter by chapter, character, or choice text..." />
+    <button class="btn" onclick="loadAll()">Search</button>
+    <button class="btn btn-quiet" onclick="resetAll()">Reset all</button>
   </div>
-  <div id="count" class="sub"></div>
+  <div id="count" class="hint" style="margin: -8px 0 18px;"></div>
   <div id="list"></div>
 </div>
 <div id="toast" class="toast"></div>
@@ -425,69 +752,156 @@ const listEl = document.getElementById('list');
 const countEl = document.getElementById('count');
 const qEl = document.getElementById('q');
 const toastEl = document.getElementById('toast');
-let activeCat = 'main';
+let toastTimer = null;
 
 function toast(msg) {
   toastEl.textContent = msg;
   toastEl.style.display = 'block';
-  setTimeout(() => toastEl.style.display = 'none', 2200);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.style.display = 'none', 2200);
 }
 
-function setCat(cat, el) {
-  activeCat = cat;
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  el.classList.add('active');
-  load();
+function shortRouteName(raw) {
+  return String(raw || '').replace(/\s+Route$/i, '').trim() || raw;
 }
 
-async function load() {
-  const q = qEl.value.trim();
-  const params = new URLSearchParams({ category: activeCat });
-  if (q) params.set('q', q);
-  const res = await fetch('/sandbox/choices/catalog?' + params.toString());
-  const items = await res.json();
-  render(items);
+function chapterGroupKeyFromRoute(routeAChapterId) {
+  // 100103 -> 1001 (Ch. 1), 101203 -> 1012 (Part 2 Ch. 1)
+  return Math.floor(Number(routeAChapterId) / 100);
 }
 
-function render(items) {
+function chapterGroupKeyFromChoice(item) {
+  if (item.chapterId != null) return Math.floor(Number(item.chapterId) / 100);
+  if (item.episodeId != null) return Math.floor(Number(item.episodeId) / 1000);
+  return 999999;
+}
+
+function chapterGroupTitle(groupKey, routePair, choices) {
+  if (routePair) {
+    const m = String(routePair.chapterLabel || '').match(/^(Ch\.\s*\d+)/i);
+    if (m) return groupKey >= 1012 ? `Part 2 — ${m[1]}` : m[1];
+  }
+  const first = choices[0];
+  if (first && first.chapterLabel) {
+    const parts = String(first.chapterLabel).split('—')[0].trim();
+    return parts.replace(/-\d+$/, '');
+  }
+  return `Chapter ${groupKey}`;
+}
+
+async function loadAll() {
+  const q = qEl.value.trim().toLowerCase();
+  const [routesRes, choicesRes] = await Promise.all([
+    fetch('/sandbox/routes'),
+    fetch('/sandbox/choices/catalog?category=main'),
+  ]);
+  const routes = await routesRes.json();
+  const choices = await choicesRes.json();
+
+  const groups = new Map();
+  const ensure = (key) => {
+    if (!groups.has(key)) groups.set(key, { key, route: null, choices: [] });
+    return groups.get(key);
+  };
+
+  for (const r of routes) {
+    if (q) {
+      const hay = `${r.chapterLabel} ${r.routeARouteName} ${r.routeATitle} ${r.routeBRouteName} ${r.routeBTitle}`.toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+    ensure(chapterGroupKeyFromRoute(r.routeAChapterId)).route = r;
+  }
+
+  for (const c of choices) {
+    if (q) {
+      const hay = `${c.chapterLabel} ${c.episodeLabel} ${(c.options || []).map(o => o.text).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+    ensure(chapterGroupKeyFromChoice(c)).choices.push(c);
+  }
+
+  const ordered = Array.from(groups.values()).sort((a, b) => a.key - b.key);
+  const routeCount = ordered.filter(g => g.route).length;
+  const choiceCount = ordered.reduce((sum, g) => sum + g.choices.length, 0);
+  countEl.textContent = `${routeCount} chapter route(s) · ${choiceCount} dialogue choice(s)`;
+
   listEl.replaceChildren();
-  countEl.textContent = `${items.length} branching choice(s) shown`;
-  if (!items.length) {
+  if (!ordered.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'No branching choices match this tab/filter.';
+    empty.textContent = 'No chapters or choices match that filter.';
     listEl.appendChild(empty);
     return;
   }
 
-  const groups = new Map();
-  for (const item of items) {
-    const key = item.chapterId != null ? `${item.chapterId}|${item.chapterLabel}` : `x|${item.chapterLabel}`;
-    if (!groups.has(key)) groups.set(key, { label: item.chapterLabel, entries: [] });
-    groups.get(key).entries.push(item);
-  }
-
-  for (const group of groups.values()) {
+  for (const g of ordered) {
     const sec = document.createElement('div');
     sec.className = 'chapter';
+
     const title = document.createElement('div');
     title.className = 'chapter-title';
-    title.textContent = group.label;
+    title.textContent = chapterGroupTitle(g.key, g.route, g.choices);
     sec.appendChild(title);
 
-    for (const item of group.entries) {
+    if (g.route) {
+      const p = g.route;
+      const card = document.createElement('div');
+      card.className = 'route-card';
+      card.style.marginBottom = '10px';
+
+      const head = document.createElement('div');
+      head.className = 'route-head';
+      const ch = document.createElement('span');
+      ch.className = 'route-ch';
+      ch.textContent = `${p.chapterLabel} — Route Split`;
+      const state = document.createElement('span');
+      const aVotes = g.choices.filter(c => c.options && c.options[0] && c.selectedSelectionId === c.options[0].selectionId).length;
+      const bVotes = g.choices.filter(c => c.options && c.options[1] && c.selectedSelectionId === c.options[1].selectionId).length;
+      state.className = 'route-state' + (p.selectedRoute === 'B' ? ' is-b' : '');
+      const tally = g.choices.length >= 2 ? ` (${aVotes} A · ${bVotes} B)` : '';
+      state.textContent = (p.selectedRoute === 'B' ? 'Route B active' : 'Route A active') + tally;
+      head.appendChild(ch);
+      head.appendChild(state);
+      card.appendChild(head);
+
+      const opts = document.createElement('div');
+      opts.className = 'route-options';
+      const mkOpt = (key, name, epTitle, selected) => {
+        const btn = document.createElement('button');
+        btn.className = 'route-opt' + (selected ? ' selected' : '');
+        const k = document.createElement('span');
+        k.className = 'key';
+        k.textContent = `ROUTE ${key}`;
+        const n = document.createElement('span');
+        n.className = 'name';
+        n.textContent = shortRouteName(name);
+        const t = document.createElement('span');
+        t.className = 'ep-title';
+        t.textContent = epTitle || '';
+        btn.appendChild(k);
+        btn.appendChild(n);
+        btn.appendChild(t);
+        btn.onclick = () => setRoute(p.routeAChapterId, key, p.chapterLabel, shortRouteName(name));
+        return btn;
+      };
+      opts.appendChild(mkOpt('A', p.routeARouteName, p.routeATitle, p.selectedRoute === 'A'));
+      opts.appendChild(mkOpt('B', p.routeBRouteName, p.routeBTitle, p.selectedRoute === 'B'));
+      card.appendChild(opts);
+      sec.appendChild(card);
+    }
+
+    const subWrap = g.route && g.choices.length ? document.createElement('div') : sec;
+    if (g.route && g.choices.length) {
+      subWrap.className = 'sub-choices';
+      const subLabel = document.createElement('div');
+      subLabel.className = 'sub-label';
+      subLabel.textContent = `Dialogue choices (${g.choices.length})`;
+      subWrap.appendChild(subLabel);
+    }
+
+    for (const item of g.choices) {
       const card = document.createElement('div');
       card.className = 'card';
-
-      if (item.episodeId) {
-        const img = document.createElement('img');
-        img.className = 'thumb';
-        img.loading = 'lazy';
-        img.alt = item.episodeLabel;
-        img.src = `/sandbox/choices/thumb/${item.episodeId}.png`;
-        img.onerror = () => { img.style.display = 'none'; };
-        card.appendChild(img);
-      }
 
       const body = document.createElement('div');
       body.className = 'card-body';
@@ -495,27 +909,27 @@ function render(items) {
       const meta = document.createElement('div');
       meta.className = 'meta';
       const left = document.createElement('span');
+      left.className = 'ep-label';
       left.textContent = item.episodeLabel;
-      const badge = document.createElement('span');
-      badge.className = 'badge' + (item.isExplicitlySaved ? ' saved' : '');
-      badge.textContent = item.isExplicitlySaved ? 'Custom' : 'Default (Option 1)';
-      left.appendChild(badge);
+      const status = document.createElement('span');
+      status.className = 'status' + (item.isExplicitlySaved ? ' saved' : '');
+      status.textContent = item.isExplicitlySaved ? 'Custom' : 'Default';
+      left.appendChild(status);
       meta.appendChild(left);
 
       if (item.isExplicitlySaved) {
         const resetBtn = document.createElement('button');
-        resetBtn.textContent = 'Reset to Default';
+        resetBtn.className = 'btn btn-quiet';
+        resetBtn.textContent = 'Reset';
         resetBtn.onclick = () => resetBranch(item.branchMasterId);
         meta.appendChild(resetBtn);
       }
-
       body.appendChild(meta);
 
       if (item.previewText) {
-        const prev = document.createElement('div');
-        prev.className = 'sub';
-        prev.style.marginBottom = '8px';
-        prev.textContent = `"${item.previewText}"`;
+        const prev = document.createElement('p');
+        prev.className = 'preview';
+        prev.textContent = item.previewText;
         body.appendChild(prev);
       }
 
@@ -526,27 +940,63 @@ function render(items) {
         btn.className = 'opt' + (o.selectionId === item.selectedSelectionId ? ' selected' : '');
         btn.textContent = o.text;
         btn.title = `Branch ${item.branchMasterId} · Selection ${o.selectionId}`;
-        btn.onclick = () => setChoice(item.sceneId || 0, item.branchMasterId, o.selectionId, o.text);
+        btn.onclick = () => setChoice(item.sceneId || 0, item.branchMasterId, o.selectionId, o.text, g);
         opts.appendChild(btn);
       }
 
       body.appendChild(opts);
       card.appendChild(body);
-      sec.appendChild(card);
+      subWrap.appendChild(card);
+    }
+
+    if (g.route && g.choices.length) {
+      sec.appendChild(subWrap);
     }
 
     listEl.appendChild(sec);
   }
 }
 
-async function setChoice(sceneId, branchMasterId, selectionId, text) {
+async function setRoute(routeAChapterId, route, label, name) {
+  await fetch('/sandbox/routes/set', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ routeAChapterId, route }),
+  });
+  toast(`${label} -> Route ${route} (${name})`);
+  loadAll();
+}
+
+async function setChoice(sceneId, branchMasterId, selectionId, text, group) {
   await fetch('/sandbox/choices/set', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sceneId, branchMasterId, selectionId }),
   });
-  toast(`Saved: ${text}`);
-  load();
+
+  // Auto-select chapter Route A / B when >= 2 sub-choices favor that route
+  let msg = `Saved: ${text}`;
+  if (group && group.route && group.choices && group.choices.length >= 2) {
+    let aVotes = 0;
+    let bVotes = 0;
+    for (const c of group.choices) {
+      const sel = c.branchMasterId === branchMasterId ? selectionId : c.selectedSelectionId;
+      if (c.options && c.options[0] && sel === c.options[0].selectionId) aVotes++;
+      else if (c.options && c.options[1] && sel === c.options[1].selectionId) bVotes++;
+    }
+    const targetRoute = bVotes >= 2 && bVotes > aVotes ? 'B' : (aVotes >= 2 && aVotes > bVotes ? 'A' : null);
+    if (targetRoute && targetRoute !== group.route.selectedRoute) {
+      await fetch('/sandbox/routes/set', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ routeAChapterId: group.route.routeAChapterId, route: targetRoute }),
+      });
+      const rName = shortRouteName(targetRoute === 'B' ? group.route.routeBRouteName : group.route.routeARouteName);
+      msg = `Saved · Auto Route ${targetRoute}: ${rName} (${targetRoute === 'B' ? bVotes : aVotes}/${group.choices.length})`;
+    }
+  }
+  toast(msg);
+  loadAll();
 }
 
 async function resetBranch(branchMasterId) {
@@ -555,23 +1005,22 @@ async function resetBranch(branchMasterId) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ branchMasterId }),
   });
-  toast(`Reset branch ${branchMasterId} to Option 1`);
-  load();
+  toast(`Reset branch ${branchMasterId}`);
+  loadAll();
 }
 
 async function resetAll() {
-  if (!confirm('Reset ALL saved story choices back to default (Option 1)?')) return;
-  await fetch('/sandbox/choices/reset', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
-  });
-  toast('All story choices reset to default');
-  load();
+  if (!confirm('Reset all routes to Route A and all dialogue choices to default?')) return;
+  await Promise.all([
+    fetch('/sandbox/routes/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+    fetch('/sandbox/choices/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  ]);
+  toast('All routes and choices reset');
+  loadAll();
 }
 
-qEl.addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
-load();
+qEl.addEventListener('keydown', e => { if (e.key === 'Enter') loadAll(); });
+loadAll();
 </script>
 </body>
 </html>

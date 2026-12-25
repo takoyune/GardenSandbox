@@ -52,6 +52,8 @@ public sealed class SaveStore
     private readonly Dictionary<long, (long BaseId, string CardTitle)> _charMasterInfoById = new();
     private readonly List<(long Id, string Name, string Description, string AssetId, int Rarity)> _mazeRelics = new();
     private readonly Dictionary<long, List<(int Order, long EffectMasterId, long ItemMasterId, bool IsLocked, string Title, int EffectType, float EffectValue, int Rank)>> _pendingModuleGears = new();
+    private readonly Dictionary<long, long> _episodeChapterByEpisodeId = new();
+    private readonly List<(long RouteAChapterId, long RouteBChapterId, string ChapterLabel, string RouteATitle, string RouteARouteName, string RouteBTitle, string RouteBRouteName)> _routePairs = new();
     private SaveProfile _profile;
 
     public SaveStore(string savePath, string? masterDataPath = null)
@@ -224,8 +226,16 @@ public sealed class SaveStore
             }
         }
 
+        HashSet<long> hiddenRouteChapters = BuildHiddenRouteChaptersLocked();
         foreach (EpisodeRecord ep in _profile.Episodes)
         {
+            if (hiddenRouteChapters.Count > 0 &&
+                _episodeChapterByEpisodeId.TryGetValue(ep.EpisodeMasterId, out long chId) &&
+                hiddenRouteChapters.Contains(chId))
+            {
+                continue;
+            }
+
             // Episode (tag 7): [Id, EpisodeMasterId, IsRead]
             AddTagged(objects, EpisodeObjectTag, ep.Id, ep.EpisodeMasterId, ep.IsRead);
         }
@@ -647,6 +657,74 @@ public sealed class SaveStore
         }
     }
 
+    public IReadOnlyList<ChapterRoutePairDto> GetChapterRoutePairs()
+    {
+        lock (_sync)
+        {
+            return _routePairs
+                .Select(p =>
+                {
+                    string key = p.RouteAChapterId.ToString();
+                    string sel = _profile.ChapterRoutes.TryGetValue(key, out string? r) &&
+                                 string.Equals(r, "B", StringComparison.OrdinalIgnoreCase)
+                        ? "B"
+                        : "A";
+                    return new ChapterRoutePairDto(
+                        p.RouteAChapterId,
+                        p.RouteBChapterId,
+                        p.ChapterLabel,
+                        p.RouteATitle,
+                        p.RouteARouteName,
+                        p.RouteBTitle,
+                        p.RouteBRouteName,
+                        sel);
+                })
+                .ToList();
+        }
+    }
+
+    public bool SetChapterRoute(long routeAChapterId, string route)
+    {
+        string normalized = string.Equals(route?.Trim(), "B", StringComparison.OrdinalIgnoreCase) ? "B" : "A";
+        return UpdateProfile(profile =>
+        {
+            string key = routeAChapterId.ToString();
+            if (normalized == "A")
+            {
+                profile.ChapterRoutes.Remove(key);
+            }
+            else
+            {
+                profile.ChapterRoutes[key] = "B";
+            }
+
+            return true;
+        });
+    }
+
+    public int ResetChapterRoutes()
+    {
+        return UpdateProfile(profile =>
+        {
+            int count = profile.ChapterRoutes.Count;
+            profile.ChapterRoutes.Clear();
+            return count;
+        });
+    }
+
+    private HashSet<long> BuildHiddenRouteChaptersLocked()
+    {
+        var hidden = new HashSet<long>();
+        foreach (var pair in _routePairs)
+        {
+            bool useB = _profile.ChapterRoutes.TryGetValue(pair.RouteAChapterId.ToString(), out string? r) &&
+                        string.Equals(r, "B", StringComparison.OrdinalIgnoreCase);
+            hidden.Add(useB ? pair.RouteAChapterId : pair.RouteBChapterId);
+        }
+
+        return hidden;
+    }
+
     /// <summary>
     /// Persist or update a story dialogue choice (mirrors SceneBranch tag=11).
     /// </summary>
@@ -778,6 +856,10 @@ public sealed class SaveStore
 
     private void IndexGachaMasterLookupLocked(IReadOnlyList<object?> masterObjects)
     {
+        _episodeChapterByEpisodeId.Clear();
+        _routePairs.Clear();
+        var routeChaptersByGroupOrder = new Dictionary<(long GroupId, int Order), List<(long ChapterId, string Label, string Title, string RouteName)>>();
+
         foreach (object? entry in masterObjects)
         {
             if (entry is not System.Collections.IList pair || pair.Count < 2 || pair[0] is null || pair[1] is not System.Collections.IList row)
@@ -873,6 +955,31 @@ public sealed class SaveStore
                 int thingQty = row[15] is not null ? Math.Max(1, Convert.ToInt32(row[15])) : 1;
                 _exchangeThingsById[exThingId] = (exMasterId, thingType, rewardThingId, thingQty);
             }
+            else if (tag == 8 && row.Count >= 2 && row[0] is not null && row[1] is not null)
+            {
+                long epId = Convert.ToInt64(row[0]);
+                long chId = Convert.ToInt64(row[1]);
+                _episodeChapterByEpisodeId[epId] = chId;
+            }
+            else if (tag == 16 && row.Count >= 9 && row[0] is not null && row[3] is not null && row[7] is not null)
+            {
+                string routeName = row[8]?.ToString()?.Trim() ?? string.Empty;
+                if (!string.IsNullOrEmpty(routeName))
+                {
+                    long chId = Convert.ToInt64(row[0]);
+                    int order = Convert.ToInt32(row[3]);
+                    long groupId = Convert.ToInt64(row[7]);
+                    string label = row[1]?.ToString()?.Trim() ?? $"Chapter {chId}";
+                    string title = row[2]?.ToString()?.Trim() ?? string.Empty;
+                    var key = (groupId, order);
+                    if (!routeChaptersByGroupOrder.TryGetValue(key, out var list))
+                    {
+                        list = new List<(long, string, string, string)>();
+                        routeChaptersByGroupOrder[key] = list;
+                    }
+                    list.Add((chId, label, title, routeName));
+                }
+            }
             else if (tag == 149 && row.Count >= 3 && row[1] is not null && row[2] is System.Collections.IList boxes)
             {
                 long detailId = Convert.ToInt64(row[1]);
@@ -898,6 +1005,23 @@ public sealed class SaveStore
                 {
                     _selectableWishByDetailId[detailId] = list;
                 }
+            }
+        }
+
+        foreach (var entry in routeChaptersByGroupOrder.OrderBy(k => k.Key.GroupId).ThenBy(k => k.Key.Order))
+        {
+            List<(long ChapterId, string Label, string Title, string RouteName)> items =
+                entry.Value.OrderBy(x => x.ChapterId).ToList();
+            if (items.Count >= 2)
+            {
+                _routePairs.Add((
+                    items[0].ChapterId,
+                    items[1].ChapterId,
+                    items[0].Label,
+                    items[0].Title,
+                    items[0].RouteName,
+                    items[1].Title,
+                    items[1].RouteName));
             }
         }
     }
@@ -980,6 +1104,7 @@ public sealed class SaveStore
         profile.Characters ??= new List<CharacterRecord>();
         profile.Episodes ??= new List<EpisodeRecord>();
         profile.SceneBranches ??= new List<SceneBranchRecord>();
+        profile.ChapterRoutes ??= new Dictionary<string, string>();
         profile.UnlockedCharacterBaseIds ??= new List<long>();
         profile.Locations ??= new List<LocationClearRecord>();
         profile.UnlockedFunctionIds ??= new List<long>();

@@ -92,6 +92,19 @@ public sealed record SceneBranchRecord(
     long SelectionId);
 
 /// <summary>
+/// Branching chapter pair discovered from master_data Mtag 16 (Route A *03 vs Route B *04).
+/// </summary>
+public sealed record ChapterRoutePairDto(
+    long RouteAChapterId,
+    long RouteBChapterId,
+    string ChapterLabel,
+    string RouteATitle,
+    string RouteARouteName,
+    string RouteBTitle,
+    string RouteBRouteName,
+    string SelectedRoute);
+
+/// <summary>
 /// Cleared location progression record (mirrors Location IDataObject tag=75).
 /// </summary>
 public sealed record LocationClearRecord(
@@ -543,6 +556,7 @@ public sealed class SaveProfile
     public List<CharacterRecord> Characters { get; set; } = new();
     public List<EpisodeRecord> Episodes { get; set; } = new();
     public List<SceneBranchRecord> SceneBranches { get; set; } = new();
+    public Dictionary<string, string> ChapterRoutes { get; set; } = new();
     public List<long> UnlockedCharacterBaseIds { get; set; } = new();
     public List<LocationClearRecord> Locations { get; set; } = new();
     public List<long> UnlockedFunctionIds { get; set; } = new();
@@ -612,6 +626,7 @@ public sealed class SaveProfile
         Characters = new List<CharacterRecord>(Characters),
         Episodes = new List<EpisodeRecord>(Episodes),
         SceneBranches = new List<SceneBranchRecord>(SceneBranches),
+        ChapterRoutes = new Dictionary<string, string>(ChapterRoutes),
         UnlockedCharacterBaseIds = new List<long>(UnlockedCharacterBaseIds),
         Locations = new List<LocationClearRecord>(Locations),
         UnlockedFunctionIds = new List<long>(UnlockedFunctionIds),
