@@ -66,7 +66,7 @@ public static class AuthAndBootEndpoints
             {
                 profile.User.Name,
                 profile.User.PlayerRank,
-                13505L, // ThumbnailFrameMasterId
+                8L,     // ThumbnailFrameMasterId (Mtag 25; 13505 is a user entity id, not a master id)
                 profile.Characters.Count > 0 ? profile.Characters[0].CharacterMasterId : 100201L,
                 null,   // MemoryMasterId
                 10001L, // PlayerThumbnailMasterId

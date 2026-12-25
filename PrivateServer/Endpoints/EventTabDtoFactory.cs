@@ -56,7 +56,7 @@ internal static class EventTabDtoFactory
             profile.User.Name,                                  // [2] UserName
             profile.User.PlayerRank,                            // [3] PlayerRank
             profile.User.TrophyMasterId,                        // [4] TrophyMasterId
-            13505L,                                             // [5] ThumbnailFrameMasterId
+            8L,                                                 // [5] ThumbnailFrameMasterId (Mtag 25)
             firstChar?.CharacterMasterId,                       // [6] ThumbnailCharacterMasterId
             null,                                               // [7] ThumbnailMemoryMasterId
             DateTimeOffset.UtcNow,                              // [8] LastPlayedAt
@@ -100,7 +100,7 @@ internal static class EventTabDtoFactory
         profile.User.Name,
         0L,
         0.0f,
-        13505L,
+        8L,
         profile.Characters.FirstOrDefault()?.CharacterMasterId,
         null,
         true,
