@@ -343,7 +343,18 @@ public class EndpointTests : IDisposable
     [InlineData("https://www.liminalprotocol.com/api/data/user?x=1#f", true, "http://127.0.0.1:5055/api/data/user?x=1#f")]
     [InlineData("wss://liminalprotocol.com/realtime", true, "ws://127.0.0.1:5055/realtime")]
     [InlineData("https://yeuv.rwmoju.com/production-public/a.bundle", true, "http://127.0.0.1:5055/cdn/production-public/a.bundle")]
+    [InlineData("https://api-game-eastus2.muvluv-girls-garden.com/api/data/user?x=1", true, "http://127.0.0.1:5055/api/data/user?x=1")]
+    [InlineData("wss://api-game-eastus2.muvluv-girls-garden.com/realtime", true, "ws://127.0.0.1:5055/realtime")]
+    [InlineData("https://assets-eastus2.muvluv-girls-garden.com/production-public/a.bundle", true, "http://127.0.0.1:5055/cdn/production-public/a.bundle")]
+    [InlineData("https://api-game-eastasia.muvluv-girls-garden.com/api/data/user", true, "http://127.0.0.1:5055/api/data/user")]
+    [InlineData("wss://api-game-eastasia.muvluv-girls-garden.com/realtime", true, "ws://127.0.0.1:5055/realtime")]
+    [InlineData("https://assets-eastasia.muvluv-girls-garden.com/production-private/master_data.bin", true, "http://127.0.0.1:5055/cdn/production-private/master_data.bin")]
+    [InlineData("https://api-game-japaneast.muvluv-girls-garden.com/api/worlds", true, "http://127.0.0.1:5055/api/worlds")]
+    [InlineData("https://assets-japaneast.muvluv-girls-garden.com/production-public/b.bundle", true, "http://127.0.0.1:5055/cdn/production-public/b.bundle")]
     [InlineData("https://www.liminalprotocol.com.evil.test/api/data/user", false, "")]
+    [InlineData("https://api-game-eastus2.muvluv-girls-garden.com.evil.test/api/data/user", false, "")]
+    [InlineData("https://fake-api-game-eastus2.muvluv-girls-garden.com/api/data/user", false, "")]
+    [InlineData("https://contact-game-eastus2.muvluv-girls-garden.com/support", false, "")]
     [InlineData("https://example.com/api/data/user", false, "")]
     public void TryRewriteUrl_RewritesOfficialHostsAndRejectsLookalikes(string input, bool expectedMatch, string expectedOut)
     {
