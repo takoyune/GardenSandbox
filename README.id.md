@@ -20,8 +20,6 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 - **Label Status Episode** — Judul episode `40*` dan `50*` diberi awalan `[Local]`, `[GitHub]`, atau `[Missing]`.
 - **Pengelola Pilihan & Rute A/B (`Manage_Choices.bat`)** — UI web lokal di `http://127.0.0.1:5055/sandbox/choices-ui` dengan tombol Route A/B per chapter, daftar pilihan dialog berurutan, dan pemilihan rute otomatis saat 2 atau lebih pilihan dalam satu chapter mengarah ke rute yang sama. Permintaan scene Route B otomatis diarahkan ke file `.bin` Route B (`[RouteSwap]`).
 - **Dukungan Redirect Regional** — `PrivateServerRedirect` mengarahkan ulang `liminalprotocol.com`, `yeuv.rwmoju.com`, `api-game-eastus2`, `assets-eastus2`, `api-game-eastasia`, `assets-eastasia`, domain polos `api-game` / `assets.muvluv-girls-garden.com`, serta host `api-game-<region>` / `assets-<region>` di masa depan ke `127.0.0.1:5055`.
-- **Sistem Gameplay Offline** — Mainkan battle Maze, pilihan rute, relic, edit party, gacha, affection, dan upgrade karakter secara lokal.
-- **Pemulihan Klien Resmi Otomatis** — Menutup game yang dibuka lewat `Play_GardenSandbox.bat` mengembalikan `doorstop_config.ini` ke `enabled = false`.
 - **Cek Update & Updater Bebas Rate Limit** — `Play_GardenSandbox.bat` dan `private_server.exe` mengecek GitHub Releases via redirect langsung (tanpa batas API) dan menawarkan menjalankan `Update_GardenSandbox.bat` tanpa menghapus save, cache, `master_data.bin`, atau `.env`.
 
 ---
@@ -53,8 +51,7 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 | Main / Event / Character Episodes | Berfungsi | Script `.bin` lokal atau on-demand dengan proxy aset/suara/BGM. |
 | Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.133 / 1.307** scene valid tersedia (**174** kurang: 12 `20*` terhapus di CDN, 50 `40*`, 112 `50*`). |
 | Pilihan Cerita & Rute Chapter A/B | Berfungsi | Dikelola lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
-| Gacha, Party, Upgrade, Affection | Berfungsi | Disimpan lokal di `private_save.json`. |
-| Maze Battle / Pilihan Rute | Berfungsi | Simulasi offline, relic, dan progresi rute. |
+| Gacha, Party, Upgrade, Affection, Maze | Sebagian / Eksperimental | Endpoint lokal dasar ada, belum setara penuh dengan server resmi. |
 | Multiplayer, Ranking, Top-up, Chat Live | Tidak Didukung | Khusus offline; hanya berjalan di `127.0.0.1:5055`. |
 
 ---

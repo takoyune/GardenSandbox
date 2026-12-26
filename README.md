@@ -20,8 +20,6 @@ Local offline sandbox server, dual-source `.bin` scene sync, story choice & rout
 - **Episode Availability Labels** — `40*` and `50*` episode titles are prefixed with `[Local]`, `[GitHub]`, or `[Missing]`.
 - **Story Choices & Route A/B Manager (`Manage_Choices.bat`)** — Local web UI at `http://127.0.0.1:5055/sandbox/choices-ui` with chapter Route A/B switches, individual dialogue choices in chapter order, and automatic majority route selection when 2 or more choices in a chapter point to the same route. Route B requests are remapped to Route B `.bin` scene files automatically (`[RouteSwap]`).
 - **Regional Redirect Support** — `PrivateServerRedirect` rewrites `liminalprotocol.com`, `yeuv.rwmoju.com`, `api-game-eastus2`, `assets-eastus2`, `api-game-eastasia`, `assets-eastasia`, bare `api-game` / `assets.muvluv-girls-garden.com`, and future `api-game-<region>` / `assets-<region>` hosts to `127.0.0.1:5055`.
-- **Offline Gameplay Systems** — Play Maze battles, route selections, relics, party edits, gacha, affection, and character upgrades locally.
-- **Safe Official Client Restore** — Closing the game launched via `Play_GardenSandbox.bat` restores `doorstop_config.ini` to `enabled = false`.
 - **Rate-Limit-Free Update Check & Updater** — `Play_GardenSandbox.bat` and `private_server.exe` check GitHub Releases via direct redirect (no API rate limit) and offer to run `Update_GardenSandbox.bat`, which keeps your save, cache, `master_data.bin`, and `.env`.
 
 ---
@@ -53,8 +51,7 @@ Local offline sandbox server, dual-source `.bin` scene sync, story choice & rout
 | Main / Event / Character Episodes | Working | Local or on-demand `.bin` scripts with proxied assets/voice/BGM. |
 | Memory (`40*`) & Special Memory (`50*`) | Partial | Requires the matching `.bin` file (`[Local]` or `[GitHub]`). **1,133 / 1,307** valid scenes available (**174** missing: 12 stripped `20*`, 50 `40*`, 112 `50*`). |
 | Story Choices & Chapter Route A/B | Working | Managed via `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
-| Gacha, Party, Upgrades, Affection | Working | Stored locally in `private_save.json`. |
-| Maze Battle / Route Selection | Working | Offline simulation, relics, and route progression. |
+| Gacha, Party, Upgrades, Affection, Maze | Partial / Experimental | Basic local endpoints exist, not full official server parity. |
 | Multiplayer, Rankings, Payments, Live Chat | Not Supported | Offline only; binds to `127.0.0.1:5055`. |
 
 ---
