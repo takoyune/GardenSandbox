@@ -70,7 +70,8 @@ public static class UrlRewriter
 
         string sub = host[..^suffix.Length];
         string? targetOrigin = null;
-        if (sub.StartsWith("api-game-", StringComparison.OrdinalIgnoreCase) && IsSimpleRegionLabel(sub["api-game-".Length..]))
+        if (sub.Equals("api-game", StringComparison.OrdinalIgnoreCase) ||
+            (sub.StartsWith("api-game-", StringComparison.OrdinalIgnoreCase) && IsSimpleRegionLabel(sub["api-game-".Length..])))
         {
             if (uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) || uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase))
             {
@@ -81,7 +82,8 @@ public static class UrlRewriter
                 targetOrigin = LocalWsOrigin;
             }
         }
-        else if (sub.StartsWith("assets-", StringComparison.OrdinalIgnoreCase) && IsSimpleRegionLabel(sub["assets-".Length..]))
+        else if (sub.Equals("assets", StringComparison.OrdinalIgnoreCase) ||
+                 (sub.StartsWith("assets-", StringComparison.OrdinalIgnoreCase) && IsSimpleRegionLabel(sub["assets-".Length..])))
         {
             if (uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) || uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase))
             {
