@@ -45,23 +45,24 @@ public static class ProgressionEndpoints
         app.MapPost("/api/party/{partyId:long}", async (long partyId, HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
-            object?[] slots = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
+            object?[] slots = UnwrapPartySlots(body);
             object?[] present = saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: true, updateMemories: true));
             return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
-        app.MapPost("/api/party/{partyId:long}/characters", async (long partyId, HttpRequest req, SaveStore saveStore) =>
+        app.MapPost("/api/party/{partyId:long}/characters", async (long partyId, HttpRequest req, SaveStore saveStore, ILoggerFactory loggerFactory) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
-            object?[] slots = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
+            object?[] slots = UnwrapPartySlots(body);
             object?[] present = saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: true, updateMemories: false));
+            loggerFactory.CreateLogger("PrivateServer.Party").LogInformation("[PartySave] partyId={PartyId} slots={Count} updated={Updated}", partyId, slots.Length, present.Length);
             return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
 
         app.MapPost("/api/party/{partyId:long}/memories", async (long partyId, HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
-            object?[] slots = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
+            object?[] slots = UnwrapPartySlots(body);
             object?[] present = saveStore.UpdateProfile(p => ApplyPartySlots(p, partyId, slots, updateCharacters: false, updateMemories: true));
             return MsgPackResults.Ok(MsgPackResults.Bool(true), present: present);
         });
@@ -525,6 +526,28 @@ public static class ProgressionEndpoints
             });
             return MsgPackResults.Ok(MsgPackResults.Bool(true));
         });
+    }
+
+    /// <summary>
+    /// Handles both wrapped EditPartyParametersPayload ([[slot0, slot1, ...]])
+    /// and direct EditSlotParametersPayload[] ([slot0, slot1, ...]).
+    /// </summary>
+    private static object?[] UnwrapPartySlots(object?[] body)
+    {
+        if (body.Length == 0)
+        {
+            return Array.Empty<object?>();
+        }
+
+        // If body[0] is a slot array whose first element is a scalar (or null), body itself is the slot list.
+        object?[] first = MsgPackResults.ToArray(body[0]);
+        if (first.Length == 0)
+        {
+            return Array.Empty<object?>();
+        }
+
+        bool firstIsSlotList = first[0] is object?[] || first[0] is System.Collections.IList;
+        return firstIsSlotList ? first : body;
     }
 
     private static object?[] ApplyPartySlots(SaveProfile p, long partyId, object?[] slots, bool updateCharacters, bool updateMemories)

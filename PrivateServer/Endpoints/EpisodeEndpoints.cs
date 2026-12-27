@@ -35,8 +35,20 @@ public static class EpisodeEndpoints
                 ? Convert.ToInt64(payload[2])
                 : null;
 
+            bool isSequenceUpdate = payload[0] is bool b && b;
             saveStore.MarkEpisodeRead(episodeId, locationId);
-            return MsgPackResults.Ok(new object[] { true });
+            object?[]? present = null;
+            if (isSequenceUpdate)
+            {
+                var updated = saveStore.AdvanceLocationForEpisode(episodeId, locationId);
+                if (updated is not null)
+                {
+                    object?[] locDto = { updated.Value.LocationMasterId, updated.Value.LocationMasterId, updated.Value.MaxSequence, updated.Value.MaxSequence, DateTimeOffset.UtcNow, 0 };
+                    present = new object?[] { new object?[] { 75, locDto } };
+                }
+            }
+
+            return MsgPackResults.Ok(new object[] { true }, present: present);
         });
 
         app.MapPost("/api/episodes/{episodeId:long}/read", (long episodeId, SaveStore saveStore) =>
