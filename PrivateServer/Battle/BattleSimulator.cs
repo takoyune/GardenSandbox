@@ -120,6 +120,7 @@ public static class BattleSimulator
                 object?[] skillIdObj = { BasicSkillId };
 
                 events.Add(new object?[] { 13, new object?[] { tick + 1, actorView, skillIdObj } }); // PawnPreparesSkillEvent
+                object?[] targetBeforeView = BuildPawnView(target);
                 events.Add(new object?[]
                 {
                     14, // PawnsAreTargetedEvent[7]
@@ -127,8 +128,8 @@ public static class BattleSimulator
                     {
                         tick + 2,
                         actorView,
-                        new object?[] { new object?[] { target.PawnId } },
-                        null,
+                        new object?[] { new object?[] { targetBeforeView, null } }, // PawnViewAndInterceptor[]
+                        new object?[] { BasicSkillId }, // SkillTargetGroupId[1]
                         skillIdObj,
                         false,
                         0,
