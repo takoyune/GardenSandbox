@@ -40,20 +40,21 @@ public static class BattleMazeAndArenaEndpoints
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             long partyId = body.Length > 0 ? (MsgPackResults.ToNullableLong(body[0]) ?? 0L) : 0L;
             long questId = body.Length > 1 ? (MsgPackResults.ToNullableLong(body[1]) ?? 0L) : 0L;
-            return MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false, partyId: partyId, questId: questId, logger: loggerFactory.CreateLogger("PrivateServer.Battle")));
+            (object?[] result, object?[]? present) = ExecuteOfflineBattle(saveStore, includeMgResult: false, partyId: partyId, questId: questId, logger: loggerFactory.CreateLogger("PrivateServer.Battle"));
+            return MsgPackResults.Ok(result, present: present);
         });
 
         app.MapPost("/api/battle/start-composite-tactic", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/battle/start-total-war", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/battle/start-debug", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/battle/start-debug-json", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/locations/{mLocationId:long}/viewChangeStage", (long mLocationId) =>
             MsgPackResults.Ok(MsgPackResults.Bool(true)));
@@ -203,13 +204,13 @@ public static class BattleMazeAndArenaEndpoints
             MsgPackResults.Ok(BuildMgBattleOpponents(saveStore.GetProfile())));
 
         app.MapPost("/api/mg-battle/start", (long? uMgBattleOpponentId, SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: true)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: true).Result));
 
         app.MapPost("/api/mg-battle/change-event-entry", (bool? isEventEntryGranted) =>
             MsgPackResults.Ok(MsgPackResults.Bool(true)));
     }
 
-    private static object?[] ExecuteOfflineBattle(SaveStore saveStore, bool includeMgResult, long partyId = 0L, long questId = 0L, ILogger? logger = null)
+    private static (object?[] Result, object?[]? Present) ExecuteOfflineBattle(SaveStore saveStore, bool includeMgResult, long partyId = 0L, long questId = 0L, ILogger? logger = null)
     {
         SaveProfile profile = saveStore.GetProfile();
         List<CharacterRecord> partyChars = ResolveMazePartyCharacters(profile, partyId);
@@ -217,13 +218,16 @@ public static class BattleMazeAndArenaEndpoints
         BattleStageSpec? stage = questId > 0 ? saveStore.GetBattleStage(questId) : null;
         IReadOnlyList<BattleUnitSpec> enemies = stage?.Enemies ?? DefaultFallbackEnemies();
         int seed = questId > 0 ? unchecked((int)(questId ^ (partyId << 16))) : 1337;
+        string bgm = stage?.BgmAssetId ?? "15";
 
-        BattleSimulationResult sim = BattleSimulator.Simulate(allies, enemies, seed: seed);
+        BattleSimulationResult sim = BattleSimulator.Simulate(allies, enemies, seed: seed, bgmAssetId: bgm);
         logger?.LogInformation(
-            "[BattleStart] partyId={PartyId} questId={QuestId} stage={Stage} allies={Allies} enemies={Enemies} turns={Turns} events={Events} isWin={IsWin}",
+            "[BattleStart] partyId={PartyId} questId={QuestId} stage={Stage} loc={LocId} seq={Seq} allies={Allies} enemies={Enemies} turns={Turns} events={Events} isWin={IsWin}",
             partyId,
             questId,
             stage?.Name ?? "fallback",
+            stage?.LocationMasterId ?? 0L,
+            stage?.Sequence ?? 0,
             allies.Count,
             enemies.Count,
             sim.TurnsPlayed,
@@ -231,14 +235,41 @@ public static class BattleMazeAndArenaEndpoints
             sim.IsWin);
 
         object?[] rewards = Array.Empty<object?>();
+        object?[]? present = null;
         if (sim.IsWin)
         {
+            long advancedLocId = 0L;
+            int advancedSeq = 0;
             saveStore.UpdateProfile(p =>
             {
                 p.Currency.Money += 2500;
                 p.User.RankPoint += 100;
+                if (stage is not null && stage.LocationMasterId > 0 && stage.Sequence > 0)
+                {
+                    int idx = p.Locations.FindIndex(l => l.LocationMasterId == stage.LocationMasterId);
+                    if (idx >= 0)
+                    {
+                        int nextSeq = Math.Max(p.Locations[idx].MaxSequence, stage.Sequence);
+                        p.Locations[idx] = p.Locations[idx] with { MaxSequence = nextSeq };
+                        advancedLocId = stage.LocationMasterId;
+                        advancedSeq = nextSeq;
+                    }
+                    else
+                    {
+                        p.Locations.Add(new LocationClearRecord(stage.LocationMasterId, stage.Sequence));
+                        advancedLocId = stage.LocationMasterId;
+                        advancedSeq = stage.Sequence;
+                    }
+                }
                 return true;
             });
+
+            if (advancedLocId > 0)
+            {
+                object?[] locDto = { advancedLocId, advancedLocId, advancedSeq, advancedSeq + 1, new object?[] { DateTimeOffset.UtcNow.ToString("O"), 540 }, 0 };
+                present = new object?[] { new object?[] { 75, locDto } };
+            }
+
             rewards = new object?[]
             {
                 MsgPackResults.ReceivedThing(5, 0L, 2500),
@@ -251,7 +282,7 @@ public static class BattleMazeAndArenaEndpoints
             ? new object?[] { 1000, 1000, 500, 1500, 4000 }
             : null;
 
-        return new object?[]
+        object?[] result =
         {
             sim.Events,
             battleResult,
@@ -261,6 +292,7 @@ public static class BattleMazeAndArenaEndpoints
             mgResult,
             null,
         };
+        return (result, present);
     }
 
     private static List<BattleUnitSpec> BuildAllySpecs(SaveStore saveStore, List<CharacterRecord> partyChars)

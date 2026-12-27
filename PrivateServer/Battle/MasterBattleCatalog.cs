@@ -35,7 +35,10 @@ public sealed record BattleStageSpec(
     string Name,
     long EnemyPartyId,
     int RecommendedPower,
-    IReadOnlyList<BattleUnitSpec> Enemies);
+    IReadOnlyList<BattleUnitSpec> Enemies,
+    long LocationMasterId = 0L,
+    int Sequence = 0,
+    string BgmAssetId = "15");
 
 /// <summary>
 /// Indexes Mtag 53 (CharacterMaster), 71 (QuestMaster), 77 (EnemyMaster), and 79 (EnemyPartyMaster)
@@ -81,10 +84,13 @@ public sealed class MasterBattleCatalog
 
     private sealed record QuestRow(long QuestId, string Name, long EnemyPartyId);
 
+    private sealed record LocationNodeRow(long LocationMasterId, int Sequence, string BgmAssetId);
+
     private sealed record EnemyPartyRow(long PartyId, int Power, List<(long EnemyId, int Level)> Slots);
 
     private readonly Dictionary<long, CharStatRow> _chars = new();
     private readonly Dictionary<long, QuestRow> _quests = new();
+    private readonly Dictionary<long, LocationNodeRow> _nodeByQuestId = new();
     private readonly Dictionary<long, EnemyRow> _enemies = new();
     private readonly Dictionary<long, EnemyPartyRow> _enemyParties = new();
 
@@ -109,6 +115,9 @@ public sealed class MasterBattleCatalog
                     break;
                 case 71:
                     catalog.IndexQuestRow(row);
+                    break;
+                case 73:
+                    catalog.IndexLocationNodeRow(row);
                     break;
                 case 77:
                     catalog.IndexEnemyRow(row);
@@ -166,9 +175,18 @@ public sealed class MasterBattleCatalog
                 Type: 2));
         }
 
+        _nodeByQuestId.TryGetValue(quest.QuestId, out LocationNodeRow? node);
         return enemies.Count == 0
             ? null
-            : new BattleStageSpec(quest.QuestId, quest.Name, quest.EnemyPartyId, party.Power, enemies);
+            : new BattleStageSpec(
+                quest.QuestId,
+                quest.Name,
+                quest.EnemyPartyId,
+                party.Power,
+                enemies,
+                node?.LocationMasterId ?? 0L,
+                node?.Sequence ?? 0,
+                string.IsNullOrWhiteSpace(node?.BgmAssetId) ? "15" : node!.BgmAssetId);
     }
 
     private void IndexCharRow(object?[] row)
@@ -200,6 +218,19 @@ public sealed class MasterBattleCatalog
         long? partyId = MsgPackResults.ToNullableLong(row[2]);
         if (questId is null || partyId is null) return;
         _quests[questId.Value] = new QuestRow(questId.Value, row[1]?.ToString() ?? questId.Value.ToString(), partyId.Value);
+    }
+
+    private void IndexLocationNodeRow(object?[] row)
+    {
+        if (row.Length < 10) return;
+        long? locationId = MsgPackResults.ToNullableLong(row[1]);
+        int? sequence = MsgPackResults.ToNullableInt(row[3]);
+        long? questId = MsgPackResults.ToNullableLong(row[9]);
+        if (locationId is null || sequence is null || questId is null || questId.Value <= 0) return;
+        string bgm = row.Length > 24 && !string.IsNullOrWhiteSpace(row[24]?.ToString())
+            ? row[24]!.ToString()!
+            : "15";
+        _nodeByQuestId[questId.Value] = new LocationNodeRow(locationId.Value, sequence.Value, bgm);
     }
 
     private void IndexEnemyRow(object?[] row)
