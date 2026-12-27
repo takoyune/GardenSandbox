@@ -124,21 +124,6 @@ public static class BattleSimulator
                 object?[] skillIdObj = { BasicSkillId };
 
                 events.Add(new object?[] { 13, new object?[] { tick + 1, actorView, skillIdObj } }); // PawnPreparesSkillEvent
-                object?[] targetBeforeView = BuildPawnView(target);
-                events.Add(new object?[]
-                {
-                    14, // PawnsAreTargetedEvent[7]
-                    new object?[]
-                    {
-                        tick + 2,
-                        actorView,
-                        new object?[] { new object?[] { targetBeforeView, null } }, // PawnViewAndInterceptor[]
-                        new object?[] { BasicSkillId }, // SkillTargetGroupId[1]
-                        skillIdObj,
-                        false,
-                        0,
-                    },
-                });
                 events.Add(new object?[] { 5, new object?[] { tick + 3, actorView, skillIdObj, new object?[] { target.PawnId } } }); // PawnUsesSkillEvent
 
                 bool isCrit = rng.NextDouble() < Math.Clamp(actor.Spec.CritRate, 0f, 1f);
@@ -193,7 +178,7 @@ public static class BattleSimulator
             u.Spec.AssetId,
             u.Spec.Attribute,
             u.Spec.ModelAssetId,
-            null,
+            u.Spec.Team == 1 ? u.Spec.AssetId : null,
             new object?[] { u.Spec.Team, u.Spec.DataId },
             u.Spec.Level,
             0,

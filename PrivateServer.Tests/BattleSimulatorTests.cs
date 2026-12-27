@@ -83,7 +83,6 @@ public sealed class BattleSimulatorTests
         Assert.Contains(7, tags); // TurnStarted
         Assert.Contains(4, tags); // ManeuverOrderUpdated
         Assert.Contains(13, tags); // PawnPreparesSkill
-        Assert.Contains(14, tags); // PawnsAreTargeted
         Assert.Contains(5, tags); // PawnUsesSkill
         Assert.Contains(2, tags); // PawnReceivedDamage
         Assert.Contains(3, tags); // PawnDied
@@ -91,15 +90,6 @@ public sealed class BattleSimulatorTests
 
         object?[] turnEv = res.Events.Cast<object?[]>().First(e => (int)e[0]! == 7);
         Assert.Equal(3, Assert.IsType<object?[]>(turnEv[1]).Length);
-
-        object?[] targetEv = res.Events.Cast<object?[]>().First(e => (int)e[0]! == 14);
-        object?[] tPayload = Assert.IsType<object?[]>(targetEv[1]);
-        Assert.Equal(7, tPayload.Length);
-        object?[] targets = Assert.IsType<object?[]>(tPayload[2]);
-        object?[] interceptorPair = Assert.IsType<object?[]>(targets[0]);
-        Assert.Equal(2, interceptorPair.Length); // PawnViewAndInterceptor[2]
-        Assert.Equal(8, Assert.IsType<object?[]>(interceptorPair[0]).Length); // PawnView[8]
-        Assert.Single(Assert.IsType<object?[]>(tPayload[3])); // SkillTargetGroupId[1]
 
         object?[] maneuverEv = res.Events.Cast<object?[]>().First(e => (int)e[0]! == 4);
         object?[] mPayload = Assert.IsType<object?[]>(maneuverEv[1]);
