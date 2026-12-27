@@ -1,6 +1,6 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.1.8-blue)
+![Release](https://img.shields.io/badge/release-v1.2.0-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.81-green)
 ![Scenes](https://img.shields.io/badge/scenes-1%2C141%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
@@ -18,7 +18,8 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 - **Save Sandbox Offline** — Karakter, memory, outfit, episode, dan Commander Rank tersedia secara lokal di `private_save.json`.
 - **Sync `.bin` Dua Sumber** — Mengekstrak script yang sudah pernah dibaca dari cache BestHTTP PC saat startup (sekaligus memperbarui `master_data.bin` jika ada versi lebih baru di cache), dan mengunduh scene yang kurang secara on-demand dari **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
 - **Label Status Episode** — Judul episode `40*` dan `50*` diberi awalan `[Local]`, `[GitHub]`, atau `[Missing]`.
-- **Pengelola Pilihan & Rute A/B (`Manage_Choices.bat`)** — UI web lokal di `http://127.0.0.1:5055/sandbox/choices-ui` dengan tombol Route A/B per chapter, daftar pilihan dialog berurutan, dan pemilihan rute otomatis saat 2 atau lebih pilihan dalam satu chapter mengarah ke rute yang sama. Permintaan scene Route B otomatis diarahkan ke file `.bin` Route B (`[RouteSwap]`).
+- **Pengelola Pilihan Cerita & Main Quest (`Manage_Choices.bat`)** — UI web lokal di `http://127.0.0.1:5055/sandbox/choices-ui` dengan dua tab: **Story Choices** (tombol Route A/B per chapter, pilihan dialog berurutan, pemilihan rute otomatis saat 2+ pilihan mengarah ke rute sama, `[RouteSwap]`) dan **Main Quest** (reset Main Quest ke stage `0`, lewati stage berikutnya `+1`, atau tandai semua battle selesai tanpa menghapus karakter, memory, atau episode).
+- **Battle Main Quest Offline** — Simulator turn-based deterministik `BattleSimulator` untuk pertarungan 3D nyata (`POST /api/battle/start`) memakai musuh & stat asli dari `master_data.bin`, backdrop `BFA/*` berbeda per chapter/mode, sinkronisasi party pilihanmu, serta progresi otomatis untuk node battle (`0-3`, `0-5`, …) maupun story (`0-4`, …).
 - **Dukungan Redirect Regional** — `PrivateServerRedirect` mengarahkan ulang `liminalprotocol.com`, `yeuv.rwmoju.com`, `api-game-eastus2`, `assets-eastus2`, `api-game-eastasia`, `assets-eastasia`, domain polos `api-game` / `assets.muvluv-girls-garden.com`, serta host `api-game-<region>` / `assets-<region>` di masa depan ke `127.0.0.1:5055`.
 - **Cek Update & Updater Bebas Rate Limit** — `Play_GardenSandbox.bat` dan `private_server.exe` mengecek GitHub Releases via redirect langsung (tanpa batas API) dan menawarkan menjalankan `Update_GardenSandbox.bat` tanpa menghapus save, cache, `master_data.bin`, atau `.env`.
 
@@ -50,8 +51,9 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 | Karakter, Memory, Commander Rank | Berfungsi | Dibuat lokal di `private_save.json`. |
 | Main / Event / Character Episodes | Berfungsi | Script `.bin` lokal atau on-demand dengan proxy aset/suara/BGM. |
 | Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.141 / 1.307** scene valid tersedia (**166** kurang: 12 `20*` terhapus di CDN, 42 `40*`, 112 `50*`). |
+| Battle & Progresi Main Quest | Berfungsi (v1.2.0) | Musuh asli `master_data.bin`, replay `IBattleEngineEvent[]` `1.0.81`, party tersimpan, backdrop `BFA/*`, progresi battle + story. Simulasi turn/serangan dasar (belum paritas penuh pasif/aura). |
 | Pilihan Cerita & Rute Chapter A/B | Berfungsi | Dikelola lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
-| Gacha, Party, Upgrade, Affection, Maze | Sebagian / Eksperimental | Endpoint lokal dasar ada, belum setara penuh dengan server resmi. |
+| Gacha, Edit Party, Upgrade, Affection, Maze | Sebagian / Eksperimental | Edit party sudah tersimpan dengan benar di `v1.2.0`; Maze & paritas penuh masih dikembangkan. |
 | Multiplayer, Ranking, Top-up, Chat Live | Tidak Didukung | Khusus offline; hanya berjalan di `127.0.0.1:5055`. |
 
 ---

@@ -1,6 +1,6 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.1.8-blue)
+![Release](https://img.shields.io/badge/release-v1.2.0-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.81-green)
 ![Scenes](https://img.shields.io/badge/scenes-1%2C141%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
@@ -18,7 +18,8 @@ Local offline sandbox server, dual-source `.bin` scene sync, story choice & rout
 - **Offline Sandbox Save** — Characters, memories, outfits, episodes, and Commander Rank are available locally in `private_save.json`.
 - **Dual-Source `.bin` Sync** — Extracts scripts you already read from your PC's BestHTTP cache on startup (and refreshes `master_data.bin` when a newer cached copy exists), and fetches missing scenes on demand from **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
 - **Episode Availability Labels** — `40*` and `50*` episode titles are prefixed with `[Local]`, `[GitHub]`, or `[Missing]`.
-- **Story Choices & Route A/B Manager (`Manage_Choices.bat`)** — Local web UI at `http://127.0.0.1:5055/sandbox/choices-ui` with chapter Route A/B switches, individual dialogue choices in chapter order, and automatic majority route selection when 2 or more choices in a chapter point to the same route. Route B requests are remapped to Route B `.bin` scene files automatically (`[RouteSwap]`).
+- **Story Choices & Main Quest Manager (`Manage_Choices.bat`)** — Local web UI at `http://127.0.0.1:5055/sandbox/choices-ui` with two tabs: **Story Choices** (chapter Route A/B switches, individual dialogue choices in chapter order, automatic majority route selection when 2+ choices point to the same route, `[RouteSwap]` scene remapping) and **Main Quest** (reset Main Quest to stage `0`, clear next stage `+1`, or clear all Main Quest battles without losing characters, memories, or episodes).
+- **Offline Main Quest Battles** — Deterministic turn-based `BattleSimulator` driving real 3D fights (`POST /api/battle/start`) with real `master_data.bin` enemies, stats, `BFA/*` battlefield backdrops per chapter/mode, saved party sync, and automatic Main Quest progression across both battle (`0-3`, `0-5`, …) and story (`0-4`, …) nodes.
 - **Regional Redirect Support** — `PrivateServerRedirect` rewrites `liminalprotocol.com`, `yeuv.rwmoju.com`, `api-game-eastus2`, `assets-eastus2`, `api-game-eastasia`, `assets-eastasia`, bare `api-game` / `assets.muvluv-girls-garden.com`, and future `api-game-<region>` / `assets-<region>` hosts to `127.0.0.1:5055`.
 - **Rate-Limit-Free Update Check & Updater** — `Play_GardenSandbox.bat` and `private_server.exe` check GitHub Releases via direct redirect (no API rate limit) and offer to run `Update_GardenSandbox.bat`, which keeps your save, cache, `master_data.bin`, and `.env`.
 
@@ -50,8 +51,9 @@ Local offline sandbox server, dual-source `.bin` scene sync, story choice & rout
 | Characters, Memories, Commander Rank | Working | Generated locally in `private_save.json`. |
 | Main / Event / Character Episodes | Working | Local or on-demand `.bin` scripts with proxied assets/voice/BGM. |
 | Memory (`40*`) & Special Memory (`50*`) | Partial | Requires the matching `.bin` file (`[Local]` or `[GitHub]`). **1,141 / 1,307** valid scenes available (**166** missing: 12 stripped `20*`, 42 `40*`, 112 `50*`). |
+| Main Quest Battles & Progression | Working (v1.2.0) | Real `master_data.bin` enemies, `1.0.81` `IBattleEngineEvent[]` replay, saved squad, `BFA/*` fields, battle + story node advance. Basic turn/attack simulation (not full passive/aura parity). |
 | Story Choices & Chapter Route A/B | Working | Managed via `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
-| Gacha, Party, Upgrades, Affection, Maze | Partial / Experimental | Basic local endpoints exist, not full official server parity. |
+| Gacha, Party Edit, Upgrades, Affection, Maze | Partial / Experimental | Party editing saves cleanly in `v1.2.0`; Maze & full progression parity are still in progress. |
 | Multiplayer, Rankings, Payments, Live Chat | Not Supported | Offline only; binds to `127.0.0.1:5055`. |
 
 ---
