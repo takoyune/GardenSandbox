@@ -1414,6 +1414,28 @@ public sealed class SaveStore
     public MasterBattleCatalog.CharStatRow? GetCharacterBattleStats(long charMasterId) =>
         _battleCatalog.GetCharacterStats(charMasterId);
 
+    public (long LocationMasterId, int MaxSequence)? AdvanceLocationForEpisode(long episodeId, long? locationId = null)
+    {
+        var node = _battleCatalog.GetLocationNodeForEpisode(episodeId, locationId);
+        if (node is null) return null;
+        int finalSeq = node.Value.Sequence;
+        UpdateProfile(p =>
+        {
+            int idx = p.Locations.FindIndex(l => l.LocationMasterId == node.Value.LocationMasterId);
+            if (idx >= 0)
+            {
+                finalSeq = Math.Max(p.Locations[idx].MaxSequence, node.Value.Sequence);
+                p.Locations[idx] = p.Locations[idx] with { MaxSequence = finalSeq };
+            }
+            else
+            {
+                p.Locations.Add(new LocationClearRecord(node.Value.LocationMasterId, node.Value.Sequence));
+            }
+            return true;
+        });
+        return (node.Value.LocationMasterId, finalSeq);
+    }
+
     public IReadOnlyList<(long Id, string Name, string Description, string AssetId, int Rarity)> PickMazeRelics(int count)
     {
         if (_mazeRelics.Count == 0)
