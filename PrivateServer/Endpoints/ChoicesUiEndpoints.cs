@@ -949,11 +949,8 @@ async function loadAll() {
       ch.className = 'route-ch';
       ch.textContent = `${p.chapterLabel} — Route Split`;
       const state = document.createElement('span');
-      const aVotes = g.choices.filter(c => c.options && c.options[0] && c.selectedSelectionId === c.options[0].selectionId).length;
-      const bVotes = g.choices.filter(c => c.options && c.options[1] && c.selectedSelectionId === c.options[1].selectionId).length;
       state.className = 'route-state' + (p.selectedRoute === 'B' ? ' is-b' : '');
-      const tally = g.choices.length >= 2 ? ` (${aVotes} A · ${bVotes} B)` : '';
-      state.textContent = (p.selectedRoute === 'B' ? 'Route B active' : 'Route A active') + tally;
+      state.textContent = p.selectedRoute === 'B' ? 'Route B active' : 'Route A active';
       head.appendChild(ch);
       head.appendChild(state);
       card.appendChild(head);
@@ -1068,28 +1065,7 @@ async function setChoice(sceneId, branchMasterId, selectionId, text, group) {
     body: JSON.stringify({ sceneId, branchMasterId, selectionId }),
   });
 
-  // Auto-select chapter Route A / B when >= 2 sub-choices favor that route
-  let msg = `Saved: ${text}`;
-  if (group && group.route && group.choices && group.choices.length >= 2) {
-    let aVotes = 0;
-    let bVotes = 0;
-    for (const c of group.choices) {
-      const sel = c.branchMasterId === branchMasterId ? selectionId : c.selectedSelectionId;
-      if (c.options && c.options[0] && sel === c.options[0].selectionId) aVotes++;
-      else if (c.options && c.options[1] && sel === c.options[1].selectionId) bVotes++;
-    }
-    const targetRoute = bVotes >= 2 && bVotes > aVotes ? 'B' : (aVotes >= 2 && aVotes > bVotes ? 'A' : null);
-    if (targetRoute && targetRoute !== group.route.selectedRoute) {
-      await fetch('/sandbox/routes/set', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ routeAChapterId: group.route.routeAChapterId, route: targetRoute }),
-      });
-      const rName = shortRouteName(targetRoute === 'B' ? group.route.routeBRouteName : group.route.routeARouteName);
-      msg = `Saved · Auto Route ${targetRoute}: ${rName} (${targetRoute === 'B' ? bVotes : aVotes}/${group.choices.length})`;
-    }
-  }
-  toast(msg);
+  toast(`Saved: ${text}`);
   loadAll();
 }
 
