@@ -35,12 +35,12 @@ public static class BattleMazeAndArenaEndpoints
 
     private static void MapBattleEndpoints(IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/battle/start", async (HttpRequest req, SaveStore saveStore) =>
+        app.MapPost("/api/battle/start", async (HttpRequest req, SaveStore saveStore, ILoggerFactory loggerFactory) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             long partyId = body.Length > 0 ? (MsgPackResults.ToNullableLong(body[0]) ?? 0L) : 0L;
             long questId = body.Length > 1 ? (MsgPackResults.ToNullableLong(body[1]) ?? 0L) : 0L;
-            return MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false, partyId: partyId, questId: questId));
+            return MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false, partyId: partyId, questId: questId, logger: loggerFactory.CreateLogger("PrivateServer.Battle")));
         });
 
         app.MapPost("/api/battle/start-composite-tactic", (SaveStore saveStore) =>
@@ -209,7 +209,7 @@ public static class BattleMazeAndArenaEndpoints
             MsgPackResults.Ok(MsgPackResults.Bool(true)));
     }
 
-    private static object?[] ExecuteOfflineBattle(SaveStore saveStore, bool includeMgResult, long partyId = 0L, long questId = 0L)
+    private static object?[] ExecuteOfflineBattle(SaveStore saveStore, bool includeMgResult, long partyId = 0L, long questId = 0L, ILogger? logger = null)
     {
         SaveProfile profile = saveStore.GetProfile();
         List<CharacterRecord> partyChars = ResolveMazePartyCharacters(profile, partyId);
@@ -219,6 +219,16 @@ public static class BattleMazeAndArenaEndpoints
         int seed = questId > 0 ? unchecked((int)(questId ^ (partyId << 16))) : 1337;
 
         BattleSimulationResult sim = BattleSimulator.Simulate(allies, enemies, seed: seed);
+        logger?.LogInformation(
+            "[BattleStart] partyId={PartyId} questId={QuestId} stage={Stage} allies={Allies} enemies={Enemies} turns={Turns} events={Events} isWin={IsWin}",
+            partyId,
+            questId,
+            stage?.Name ?? "fallback",
+            allies.Count,
+            enemies.Count,
+            sim.TurnsPlayed,
+            sim.Events.Length,
+            sim.IsWin);
 
         object?[] rewards = Array.Empty<object?>();
         if (sim.IsWin)

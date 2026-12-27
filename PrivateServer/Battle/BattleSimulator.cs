@@ -63,7 +63,11 @@ public static class BattleSimulator
             pawns.ToArray(),
             new object?[] { new object?[] { new object?[] { BasicSkillId }, "Attack", 1, 1, null } }, // SkillMasterView[5]
             Array.Empty<string>(),
-            Array.Empty<object?>(),
+            new object?[]
+            {
+                // SkillTargetGroupView[9]: [Id, CameraAssetId, MotionName, VfxAssetId, ShowExtraSkillVfx, SubsequentMotionName, MotionActionOverride, CutInAssetId, VoiceAssetId]
+                new object?[] { new object?[] { BasicSkillId }, null, "Attack", null, false, null, null, null, null },
+            },
             fieldConfigJson,
             Array.Empty<object?>(),
             bgmAssetId,
