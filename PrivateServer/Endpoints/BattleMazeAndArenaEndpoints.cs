@@ -24,15 +24,6 @@ public static class BattleMazeAndArenaEndpoints
     }
 
     private static readonly ConcurrentDictionary<long, ActiveMazeSession> MazeSessions = new();
-    private static readonly string[] MazeFieldRotation =
-    {
-        "Maze",
-        "Maze_Green",
-        "Maze_Crystal",
-        "Maze_Casino",
-        "Maze_Astral",
-        "Maze_UnreachedArea",
-    };
 
     public static IEndpointRouteBuilder MapBattleMazeAndArenaEndpoints(this IEndpointRouteBuilder app)
     {
@@ -453,7 +444,7 @@ public static class BattleMazeAndArenaEndpoints
                 3, // BattlePhaseData: [Events, IsSuccess, DebugData, ExceptionMessage]
                 new object?[]
                 {
-                    BuildMazeBattleEvents(saveStore, partyChars, session, battleRouteType == 3),
+                    BuildOfflineBattleEvents(saveStore, partyChars),
                     true,
                     null,
                     null,
@@ -573,31 +564,130 @@ public static class BattleMazeAndArenaEndpoints
         return result.Take(5).ToList();
     }
 
-    private static object?[] BuildMazeBattleEvents(
-        SaveStore saveStore,
-        List<CharacterRecord> partyChars,
-        ActiveMazeSession session,
-        bool isBoss)
+    private static object?[] BuildOfflineBattleEvents(SaveStore saveStore, List<CharacterRecord> partyChars)
     {
-        int floorLevel = (int)Math.Max(1L, session.MazeLevelMasterId % 10000L);
-        int seed = unchecked((int)(session.MazeLevelMasterId * 31L + session.CurrentStep * 17L));
-        List<BattleUnitSpec> allies = BuildAllySpecs(saveStore, partyChars);
-        IReadOnlyList<BattleUnitSpec> enemies = saveStore.PickMazeEnemies(floorLevel, isBoss, seed);
-        if (enemies.Count == 0)
+        var events = new List<object?>();
+        var pawns = new List<object?>();
+        var pawnSpawns = new List<object?>();
+        var playerViews = new List<object?>();
+
+        for (int i = 0; i < partyChars.Count; i++)
         {
-            enemies = DefaultFallbackEnemies();
+            CharacterRecord c = partyChars[i];
+            long pawnId = i + 1;
+            int pos = i + 1;
+            (string charName, string cardTitle) = saveStore.GetCharacterDisplay(c.CharacterMasterId);
+            long hp = Math.Max(5000L, c.Level * 60L);
+            long atk = Math.Max(1000L, c.Level * 30L);
+            long def = Math.Max(500L, c.Level * 15L);
+            long spd = 500L;
+
+            pawns.Add(new object?[]
+            {
+                new object?[] { pawnId },
+                new object?[] { 1, c.CharacterMasterId },
+                cardTitle,
+                c.CharacterMasterId.ToString(),
+                1,
+                c.CharacterMasterId.ToString(),
+                null,
+                new object?[] { 1, c.Id },
+                c.Level,
+                0,
+                null,
+                c.Rarity,
+                5,
+                Math.Max(1000, c.CombatPower),
+                new object?[] { hp, atk, def, spd, 0.15f },
+                1,
+                charName,
+                null,
+                null,
+            });
+            pawnSpawns.Add(new object?[] { new object?[] { pawnId }, 1, null, 1 });
+            playerViews.Add(MakePawnView(pawnId, 1, pos, hp, hp, atk, def, spd, 0.15f));
         }
 
-        string field = MazeFieldRotation[Math.Abs(floorLevel - 1) % MazeFieldRotation.Length];
-        string fieldConfigJson = $"{{\"FieldAssetId\":\"{field}\",\"FieldVisualEffectsAssetIds\":[\"BattleSmoke\",\"BattleDust\"]}}";
-        BattleSimulationResult sim = BattleSimulator.Simulate(
-            allies,
-            enemies,
-            seed: seed,
-            bgmAssetId: "10016",
-            fieldConfigJson: fieldConfigJson);
-        return sim.Events;
+        long enemyPawnId = 6L;
+        long enemyMaxHp = 3000L;
+        pawns.Add(new object?[]
+        {
+            new object?[] { enemyPawnId },
+            new object?[] { 2, 102140201L },
+            "Nyokanyoka",
+            "e102104",
+            4,
+            "e102104",
+            null,
+            new object?[] { 2, 10214020113L },
+            1,
+            0,
+            "{\"MecanimScale\":2.06}",
+            1,
+            1,
+            3391,
+            new object?[] { enemyMaxHp, 470L, 95L, 341L, 0.12f },
+            1,
+            null,
+            null,
+            null,
+        });
+        pawnSpawns.Add(new object?[] { new object?[] { enemyPawnId }, 1, null, 1 });
+
+        object?[] masterDataView =
+        {
+            pawns.ToArray(),
+            new object?[] { new object?[] { new object?[] { 1001L }, "Attack", 1, 1, null } },
+            Array.Empty<string>(),
+            Array.Empty<object?>(),
+            "{\"FieldAssetId\":\"Maze\",\"FieldVisualEffectsAssetIds\":[\"BattleSmoke\",\"BattleDust\"]}",
+            Array.Empty<object?>(),
+            "10016",
+            1,
+            pawnSpawns.ToArray(),
+        };
+
+        events.Add(new object?[] { 0, new object?[] { 0, masterDataView } });
+        foreach (object? pv in playerViews)
+        {
+            events.Add(new object?[] { 1, new object?[] { 2, pv, null, "" } });
+        }
+
+        object?[] enemyAliveView = MakePawnView(enemyPawnId, 2, 1, enemyMaxHp, enemyMaxHp, 470L, 95L, 341L, 0.12f);
+        events.Add(new object?[] { 1, new object?[] { 2, enemyAliveView, null, "" } });
+        events.Add(new object?[] { 6, new object?[] { 4, 1, 1, false, 1 } });
+        events.Add(new object?[] { 6, new object?[] { 4, 1, 1, false, 2 } });
+        events.Add(new object?[] { 7, new object?[] { 10, 1, 10 } });
+
+        int tick = 15;
+        if (playerViews.Count > 0)
+        {
+            events.Add(new object?[] { 5, new object?[] { tick, playerViews[0], new object?[] { 1001L }, new object?[] { enemyPawnId } } });
+            object?[] enemyDeadView = MakePawnView(enemyPawnId, 2, 1, 0L, enemyMaxHp, 470L, 95L, 341L, 0.12f);
+            events.Add(new object?[] { 2, new object?[] { tick + 10, enemyDeadView, enemyMaxHp, 0, null, playerViews[0], 1, null, null } });
+            events.Add(new object?[] { 3, new object?[] { tick + 10, enemyDeadView } });
+            tick += 20;
+        }
+
+        events.Add(new object?[] { 8, new object?[] { tick + 15, 1 } });
+        return events.ToArray();
     }
+
+    private static object?[] MakePawnView(long pawnId, int team, int pos, long hp, long maxHp, long atk, long def, long spd, float crit) =>
+        new object?[]
+        {
+            new object?[] { pawnId },
+            team,
+            new object?[] { hp, maxHp, 0, 0, 0, 0, 0.0f, 0, atk, def, spd, crit, 0, 0, 0 },
+            new object?[] { team, 1, pos },
+            0,
+            0,
+            null,
+            null,
+            null,
+            null,
+            null,
+        };
 
     private static object?[] BuildMgBattleOpponents(SaveProfile profile)
     {
