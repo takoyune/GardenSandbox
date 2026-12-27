@@ -92,6 +92,7 @@ public sealed class MasterBattleCatalog
     private readonly Dictionary<long, CharStatRow> _chars = new();
     private readonly Dictionary<long, QuestRow> _quests = new();
     private readonly Dictionary<long, LocationNodeRow> _nodeByQuestId = new();
+    private readonly Dictionary<long, LocationNodeRow> _nodeByEpisodeId = new();
     private readonly Dictionary<long, EnemyRow> _enemies = new();
     private readonly Dictionary<long, EnemyPartyRow> _enemyParties = new();
 
@@ -134,6 +135,21 @@ public sealed class MasterBattleCatalog
 
     public CharStatRow? GetCharacterStats(long characterMasterId) =>
         _chars.TryGetValue(characterMasterId, out CharStatRow? row) ? row : null;
+
+    public (long LocationMasterId, int Sequence)? GetLocationNodeForEpisode(long episodeId, long? locationId = null)
+    {
+        if (!_nodeByEpisodeId.TryGetValue(episodeId, out LocationNodeRow? node))
+        {
+            return null;
+        }
+
+        if (locationId is long lid && lid > 0 && node.LocationMasterId != lid)
+        {
+            return null;
+        }
+
+        return (node.LocationMasterId, node.Sequence);
+    }
 
     public BattleStageSpec? GetStage(long questId)
     {
@@ -229,11 +245,21 @@ public sealed class MasterBattleCatalog
         int? sequence = MsgPackResults.ToNullableInt(row[3]);
         long? chapterId = MsgPackResults.ToNullableLong(row[8]);
         long? questId = MsgPackResults.ToNullableLong(row[9]);
-        if (locationId is null || sequence is null || questId is null || questId.Value <= 0) return;
+        long? episodeId = row.Length > 10 ? MsgPackResults.ToNullableLong(row[10]) : null;
+        if (locationId is null || sequence is null) return;
         string bgm = row.Length > 24 && !string.IsNullOrWhiteSpace(row[24]?.ToString())
             ? row[24]!.ToString()!
             : "15";
-        _nodeByQuestId[questId.Value] = new LocationNodeRow(locationId.Value, sequence.Value, bgm, chapterId ?? 0L);
+        var node = new LocationNodeRow(locationId.Value, sequence.Value, bgm, chapterId ?? 0L);
+        if (questId is long qid && qid > 0)
+        {
+            _nodeByQuestId[qid] = node;
+        }
+
+        if (episodeId is long eid && eid > 0)
+        {
+            _nodeByEpisodeId[eid] = node;
+        }
     }
 
     private void IndexEnemyRow(object?[] row)
