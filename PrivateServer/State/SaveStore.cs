@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PrivateServer.Battle;
 using PrivateServer.Codec;
 
 namespace PrivateServer.State;
@@ -55,6 +56,7 @@ public sealed class SaveStore
     private readonly Dictionary<long, long> _episodeChapterByEpisodeId = new();
     private readonly List<(long RouteAChapterId, long RouteBChapterId, string ChapterLabel, string RouteATitle, string RouteARouteName, string RouteBTitle, string RouteBRouteName)> _routePairs = new();
     private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
+    private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
     private SaveProfile _profile;
 
     public SaveStore(string savePath, string? masterDataPath = null)
@@ -812,6 +814,7 @@ public sealed class SaveStore
             {
                 masterPkg = ApiEnvelope.DecodeMasterDataFile(masterDataPath);
                 IndexGachaMasterLookupLocked(masterPkg.Objects);
+                _battleCatalog = MasterBattleCatalog.FromObjects(masterPkg.Objects);
             }
 
             if (File.Exists(_savePath))
@@ -1405,6 +1408,11 @@ public sealed class SaveStore
 
         return ($"Unit {charMasterId}", $"Unit {charMasterId}");
     }
+
+    public BattleStageSpec? GetBattleStage(long questId) => _battleCatalog.GetStage(questId);
+
+    public MasterBattleCatalog.CharStatRow? GetCharacterBattleStats(long charMasterId) =>
+        _battleCatalog.GetCharacterStats(charMasterId);
 
     public IReadOnlyList<(long Id, string Name, string Description, string AssetId, int Rarity)> PickMazeRelics(int count)
     {
