@@ -267,7 +267,7 @@ public static class BattleMazeAndArenaEndpoints
 
             if (advancedLocId > 0)
             {
-                object?[] locDto = { advancedLocId, advancedLocId, advancedSeq, advancedSeq + 1, new object?[] { DateTimeOffset.UtcNow.ToString("O"), 540 }, 0 };
+                object?[] locDto = { advancedLocId, advancedLocId, advancedSeq, advancedSeq, DateTimeOffset.UtcNow, 0 };
                 present = new object?[] { new object?[] { 75, locDto } };
             }
 
