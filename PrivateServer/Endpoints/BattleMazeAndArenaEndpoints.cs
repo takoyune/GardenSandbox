@@ -115,17 +115,14 @@ public static class BattleMazeAndArenaEndpoints
             return MsgPackResults.Ok(BuildMazeState(saveStore, saveStore.GetProfile(), session, justFinished: false));
         });
 
-        app.MapPost("/api/maze/{mazeId:long}/command", async (long mazeId, HttpRequest req, SaveStore saveStore, ILoggerFactory loggerFactory) =>
+        app.MapPost("/api/maze/{mazeId:long}/command", async (long mazeId, HttpRequest req, SaveStore saveStore) =>
         {
             object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
             object?[] cmd = body.Length > 0 ? MsgPackResults.ToArray(body[0]) : Array.Empty<object?>();
             int cmdTag = cmd.Length > 0 ? (MsgPackResults.ToNullableInt(cmd[0]) ?? 1) : 1;
 
             ActiveMazeSession session = MazeSessions.GetOrAdd(mazeId, _ => new ActiveMazeSession { MazeId = mazeId, MazeLevelMasterId = mazeId * 10000L + 1L, Phase = 2, Active = true });
-            int phaseBefore = session.Phase;
-            int stepBefore = session.CurrentStep;
             bool justFinished = false;
-            int? loggedOpt = null;
 
             // CancelExplorationCommand=6, RetrieveCommand=4 -> end active run cleanly
             if (cmdTag is 4 or 6)
@@ -145,7 +142,6 @@ public static class BattleMazeAndArenaEndpoints
                         optionId = parsedOpt;
                     }
                 }
-                loggedOpt = optionId;
 
                 if (session.Phase == 2)
                 {
@@ -194,9 +190,6 @@ public static class BattleMazeAndArenaEndpoints
                 AdvanceMazeStep(session, ref justFinished);
             }
 
-            loggerFactory.CreateLogger("PrivateServer.Maze").LogInformation(
-                "[MazeCmd] mazeId={MazeId} cmdTag={CmdTag} opt={Opt} phase={Before}->{After} step={StepBefore}->{StepAfter} active={Active} finished={Finished}",
-                mazeId, cmdTag, loggedOpt, phaseBefore, session.Phase, stepBefore, session.CurrentStep, session.Active, justFinished);
             return MsgPackResults.Ok(BuildMazeState(saveStore, saveStore.GetProfile(), session, justFinished));
         });
 
