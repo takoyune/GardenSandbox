@@ -163,7 +163,7 @@ public sealed class MasterBattleCatalog
                 Spd: spd,
                 CritRate: e.CritRate > 0f ? e.CritRate : 0.12f,
                 ConfigurationJson: e.ConfigurationJson,
-                Type: 1));
+                Type: 2));
         }
 
         return enemies.Count == 0
