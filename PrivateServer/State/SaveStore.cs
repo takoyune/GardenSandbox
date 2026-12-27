@@ -1546,15 +1546,7 @@ public sealed class SaveStore
 
     private void SaveToDiskLocked()
     {
-        string? dir = Path.GetDirectoryName(_savePath);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
         string json = JsonSerializer.Serialize(_profile, JsonOptions);
-        string tempPath = _savePath + ".tmp";
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, _savePath, overwrite: true);
+        IoHelpers.WriteTextAtomic(_savePath, json);
     }
 }

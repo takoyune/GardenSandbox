@@ -1,3 +1,5 @@
+using PrivateServer.State;
+
 namespace PrivateServer.Endpoints;
 
 public static class CdnProxyEndpoints
@@ -146,22 +148,21 @@ public static class CdnProxyEndpoints
                     return Results.StatusCode((int)upstreamResp.StatusCode);
                 }
 
-                byte[] bytes = await upstreamResp.Content.ReadAsByteArrayAsync(ct);
+                const int maxCdnAssetBytes = 128 * 1024 * 1024;
                 long? expectedLen = upstreamResp.Content.Headers.ContentLength;
-                if ((expectedLen is long len && bytes.Length != len) || !IsValidBundleOrAsset(bytes, normalizedUrlPath))
+                if (expectedLen is long overLen && overLen > maxCdnAssetBytes)
                 {
                     return Results.StatusCode(StatusCodes.Status502BadGateway);
                 }
 
-                string? dir = Path.GetDirectoryName(localPath);
-                if (!string.IsNullOrEmpty(dir))
+                await using Stream upstreamStream = await upstreamResp.Content.ReadAsStreamAsync(ct);
+                byte[]? bytes = await IoHelpers.ReadStreamBoundedAsync(upstreamStream, maxCdnAssetBytes, ct);
+                if (bytes is null || (expectedLen is long len && bytes.Length != len) || !IsValidBundleOrAsset(bytes, normalizedUrlPath))
                 {
-                    Directory.CreateDirectory(dir);
+                    return Results.StatusCode(StatusCodes.Status502BadGateway);
                 }
 
-                string tempPath = localPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                await File.WriteAllBytesAsync(tempPath, bytes, ct);
-                File.Move(tempPath, localPath, overwrite: true);
+                await IoHelpers.WriteFileAtomicAsync(localPath, bytes, ct);
 
                 return CdnBytesResult(resp, bytes, normalizedUrlPath);
             }

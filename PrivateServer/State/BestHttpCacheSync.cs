@@ -12,9 +12,6 @@ namespace PrivateServer.State;
 /// </summary>
 public static class BestHttpCacheSync
 {
-    private static readonly MessagePackSerializerOptions MsgPackOptions =
-        MessagePackSerializerOptions.Standard.WithResolver(ContractlessStandardResolver.Instance);
-
     private static readonly MessagePackSerializerOptions CompressedMsgPackOptions =
         ApiEnvelope.CompressedOptions;
 
@@ -229,13 +226,10 @@ public static class BestHttpCacheSync
             }
 
             byte[] payload = raw;
-            if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B)
+            if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B &&
+                !IoHelpers.TryDecompressGzip(raw, MaxSceneBinBytes, out payload))
             {
-                using var input = new MemoryStream(raw);
-                using var gzip = new GZipStream(input, CompressionMode.Decompress);
-                using var output = new MemoryStream();
-                gzip.CopyTo(output);
-                payload = output.ToArray();
+                return false;
             }
 
             return IsEmptyOrStubPayload(payload, out _, out _);
@@ -345,24 +339,12 @@ public static class BestHttpCacheSync
             return false;
         }
 
-        try
-        {
-            using var input = new MemoryStream(raw);
-            using var gz = new GZipStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream();
-            gz.CopyTo(output);
-            byte[] decompressed = output.ToArray();
-            if (decompressed.Length < 500_000)
-            {
-                return false;
-            }
-
-            return IsDecodedMasterList(decompressed);
-        }
-        catch
+        if (!IoHelpers.TryDecompressGzip(raw, 64 * 1024 * 1024, out byte[] decompressed) || decompressed.Length < 500_000)
         {
             return false;
         }
+
+        return IsDecodedMasterList(decompressed);
     }
 
     private static bool IsDecodedMasterList(byte[] payload)
@@ -409,10 +391,6 @@ public static class BestHttpCacheSync
         }
     }
 
-    private static void WriteAtomic(string destPath, byte[] bytes, bool overwrite = false)
-    {
-        string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllBytes(tmpPath, bytes);
-        File.Move(tmpPath, destPath, overwrite: overwrite);
-    }
+    private static void WriteAtomic(string destPath, byte[] bytes, bool overwrite = false) =>
+        IoHelpers.WriteFileAtomic(destPath, bytes, overwrite);
 }

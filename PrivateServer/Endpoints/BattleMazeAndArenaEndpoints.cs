@@ -409,7 +409,7 @@ public static class BattleMazeAndArenaEndpoints
                 Spd: 228L,
                 CritRate: 0.12f,
                 ConfigurationJson: "{\"MecanimScale\":1.28}",
-                Type: 1),
+                Type: 2),
         };
 
     private static void AdvanceMazeStep(ActiveMazeSession session, ref bool justFinished)
@@ -595,8 +595,8 @@ public static class BattleMazeAndArenaEndpoints
                 c.Level,
                 0,
                 null,
+                1,
                 c.Rarity,
-                5,
                 Math.Max(1000, c.CombatPower),
                 new object?[] { hp, atk, def, spd, 0.15f },
                 1,
@@ -623,7 +623,7 @@ public static class BattleMazeAndArenaEndpoints
             1,
             0,
             "{\"MecanimScale\":2.06}",
-            1,
+            2,
             1,
             3391,
             new object?[] { enemyMaxHp, 470L, 95L, 341L, 0.12f },
@@ -632,7 +632,7 @@ public static class BattleMazeAndArenaEndpoints
             null,
             null,
         });
-        pawnSpawns.Add(new object?[] { new object?[] { enemyPawnId }, 1, null, 1 });
+        pawnSpawns.Add(new object?[] { new object?[] { enemyPawnId }, 2, null, 1 });
 
         object?[] masterDataView =
         {

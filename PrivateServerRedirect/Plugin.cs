@@ -15,9 +15,7 @@ public sealed class Plugin : BasePlugin
     public const string PluginVersion = "1.0.0";
 
     private const string PrivateServerFlag = "--private-server";
-    private const string LocalApiOrigin = "http://127.0.0.1:5055";
-    private const string LocalWsOrigin = "ws://127.0.0.1:5055";
-    private const string LocalCdnOrigin = "http://127.0.0.1:5055/cdn";
+    private const string LocalApiOrigin = UrlRewriter.LocalApiOrigin;
 
     internal static ManualLogSource? PluginLog;
 

@@ -191,24 +191,19 @@ public static class ChoicesUiEndpoints
         });
 
         app.MapGet("/sandbox/main-quest", (SaveStore saveStore) =>
-        {
-            var p = saveStore.GetMainQuestProgress();
-            return Results.Json(new { normalSeq = p.NormalSeq, normalMax = p.NormalMax, hardSeq = p.HardSeq, hardMax = p.HardMax });
-        });
+            Results.Json(MainQuestJson(saveStore.GetMainQuestProgress(), includeOk: false)));
 
         app.MapPost("/sandbox/main-quest/reset", (SaveStore saveStore) =>
         {
             saveStore.SetMainQuestSequences(0, 0);
-            var p = saveStore.GetMainQuestProgress();
-            return Results.Json(new { ok = true, normalSeq = p.NormalSeq, normalMax = p.NormalMax, hardSeq = p.HardSeq, hardMax = p.HardMax });
+            return Results.Json(MainQuestJson(saveStore.GetMainQuestProgress(), includeOk: true));
         });
 
         app.MapPost("/sandbox/main-quest/clear-all", (SaveStore saveStore) =>
         {
             var before = saveStore.GetMainQuestProgress();
             saveStore.SetMainQuestSequences(before.NormalMax, before.HardMax);
-            var after = saveStore.GetMainQuestProgress();
-            return Results.Json(new { ok = true, normalSeq = after.NormalSeq, normalMax = after.NormalMax, hardSeq = after.HardSeq, hardMax = after.HardMax });
+            return Results.Json(MainQuestJson(saveStore.GetMainQuestProgress(), includeOk: true));
         });
 
         app.MapPost("/sandbox/main-quest/advance", (SaveStore saveStore) =>
@@ -216,8 +211,7 @@ public static class ChoicesUiEndpoints
             var before = saveStore.GetMainQuestProgress();
             int next = Math.Min(before.NormalMax, before.NormalSeq + 1);
             saveStore.SetMainQuestSequences(next, null);
-            var after = saveStore.GetMainQuestProgress();
-            return Results.Json(new { ok = true, normalSeq = after.NormalSeq, normalMax = after.NormalMax, hardSeq = after.HardSeq, hardMax = after.HardMax });
+            return Results.Json(MainQuestJson(saveStore.GetMainQuestProgress(), includeOk: true));
         });
 
         app.MapGet("/sandbox/choices-ui", () => Results.Content(ChoicesUiHtml, "text/html; charset=utf-8"));
@@ -355,6 +349,11 @@ public static class ChoicesUiEndpoints
         return "other";
     }
 
+    private static object MainQuestJson((int NormalSeq, int NormalMax, int HardSeq, int HardMax) p, bool includeOk) =>
+        includeOk
+            ? new { ok = true, normalSeq = p.NormalSeq, normalMax = p.NormalMax, hardSeq = p.HardSeq, hardMax = p.HardMax }
+            : new { normalSeq = p.NormalSeq, normalMax = p.NormalMax, hardSeq = p.HardSeq, hardMax = p.HardMax };
+
     private static string? TryReadScenePreview(string scenesDir, long sceneId)
     {
         if (string.IsNullOrEmpty(scenesDir) || sceneId <= 0)
@@ -371,13 +370,10 @@ public static class ChoicesUiEndpoints
         try
         {
             byte[] raw = File.ReadAllBytes(path);
-            if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B)
+            if (raw.Length >= 2 && raw[0] == 0x1F && raw[1] == 0x8B &&
+                !IoHelpers.TryDecompressGzip(raw, BestHttpCacheSync.MaxSceneBinBytes, out raw))
             {
-                using var input = new MemoryStream(raw);
-                using var gz = new System.IO.Compression.GZipStream(input, System.IO.Compression.CompressionMode.Decompress);
-                using var output = new MemoryStream();
-                gz.CopyTo(output);
-                raw = output.ToArray();
+                return null;
             }
 
             object?[] frames = MessagePack.MessagePackSerializer.Deserialize<object?[]>(
@@ -400,8 +396,9 @@ public static class ChoicesUiEndpoints
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or InvalidDataException or MessagePack.MessagePackSerializationException or System.Text.Json.JsonException)
         {
+            return null;
         }
 
         return null;
@@ -885,12 +882,20 @@ function chapterGroupTitle(groupKey, routePair, choices) {
 
 async function loadAll() {
   const q = qEl.value.trim().toLowerCase();
-  const [routesRes, choicesRes] = await Promise.all([
-    fetch('/sandbox/routes'),
-    fetch('/sandbox/choices/catalog?category=main'),
-  ]);
-  const routes = await routesRes.json();
-  const choices = await choicesRes.json();
+  let routes, choices;
+  try {
+    const [routesRes, choicesRes] = await Promise.all([
+      fetch('/sandbox/routes'),
+      fetch('/sandbox/choices/catalog?category=main'),
+    ]);
+    if (!routesRes.ok || !choicesRes.ok) {
+      throw new Error(`HTTP ${!routesRes.ok ? routesRes.status : choicesRes.status}`);
+    }
+    [routes, choices] = await Promise.all([routesRes.json(), choicesRes.json()]);
+  } catch (err) {
+    countEl.textContent = `Failed to load choices (${err.message})`;
+    return;
+  }
 
   const groups = new Map();
   const ensure = (key) => {
@@ -1031,7 +1036,7 @@ async function loadAll() {
         btn.className = 'opt' + (o.selectionId === item.selectedSelectionId ? ' selected' : '');
         btn.textContent = o.text;
         btn.title = `Branch ${item.branchMasterId} · Selection ${o.selectionId}`;
-        btn.onclick = () => setChoice(item.sceneId || 0, item.branchMasterId, o.selectionId, o.text, g);
+        btn.onclick = () => setChoice(item.sceneId || 0, item.branchMasterId, o.selectionId, o.text);
         opts.appendChild(btn);
       }
 
@@ -1048,45 +1053,58 @@ async function loadAll() {
   }
 }
 
-async function setRoute(routeAChapterId, route, label, name) {
-  await fetch('/sandbox/routes/set', {
+async function apiPost(url, payload) {
+  const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ routeAChapterId, route }),
+    body: JSON.stringify(payload),
   });
-  toast(`${label} -> Route ${route} (${name})`);
-  loadAll();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res;
 }
 
-async function setChoice(sceneId, branchMasterId, selectionId, text, group) {
-  await fetch('/sandbox/choices/set', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sceneId, branchMasterId, selectionId }),
-  });
+async function setRoute(routeAChapterId, route, label, name) {
+  try {
+    await apiPost('/sandbox/routes/set', { routeAChapterId, route });
+    toast(`${label} -> Route ${route} (${name})`);
+    await loadAll();
+  } catch (err) {
+    toast(`Failed to save route: ${err.message}`);
+  }
+}
 
-  toast(`Saved: ${text}`);
-  loadAll();
+async function setChoice(sceneId, branchMasterId, selectionId, text) {
+  try {
+    await apiPost('/sandbox/choices/set', { sceneId, branchMasterId, selectionId });
+    toast(`Saved: ${text}`);
+    await loadAll();
+  } catch (err) {
+    toast(`Failed to save choice: ${err.message}`);
+  }
 }
 
 async function resetBranch(branchMasterId) {
-  await fetch('/sandbox/choices/reset', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ branchMasterId }),
-  });
-  toast(`Reset branch ${branchMasterId}`);
-  loadAll();
+  try {
+    await apiPost('/sandbox/choices/reset', { branchMasterId });
+    toast(`Reset branch ${branchMasterId}`);
+    await loadAll();
+  } catch (err) {
+    toast(`Failed to reset branch: ${err.message}`);
+  }
 }
 
 async function resetAll() {
   if (!confirm('Reset all routes to Route A and all dialogue choices to default?')) return;
-  await Promise.all([
-    fetch('/sandbox/routes/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
-    fetch('/sandbox/choices/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
-  ]);
-  toast('All routes and choices reset');
-  loadAll();
+  try {
+    await Promise.all([
+      apiPost('/sandbox/routes/reset', {}),
+      apiPost('/sandbox/choices/reset', {}),
+    ]);
+    toast('All routes and choices reset');
+    await loadAll();
+  } catch (err) {
+    toast(`Failed to reset all: ${err.message}`);
+  }
 }
 
 function switchTab(name) {

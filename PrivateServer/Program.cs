@@ -116,28 +116,43 @@ app.MapEpisodeEndpoints(cacheRoot);
 app.MapChoicesUiEndpoints(masterPath, cacheRoot);
 app.MapCdnProxyEndpoints(cacheRoot, masterPath);
 
-app.Logger.LogInformation("Story Choices UI: http://127.0.0.1:5055/sandbox/choices-ui");
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    string baseUrl = app.Urls.FirstOrDefault() ?? "http://127.0.0.1:5055";
+    app.Logger.LogInformation("Story Choices UI: {Url}/sandbox/choices-ui", baseUrl.TrimEnd('/'));
+});
 
 if (!AppDomain.CurrentDomain.FriendlyName.Contains("testhost", StringComparison.OrdinalIgnoreCase) &&
     !string.Equals(app.Configuration["PrivateServer:DisableUpdateCheck"], "true", StringComparison.OrdinalIgnoreCase))
 {
     string currentVersion = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+    CancellationToken stoppingToken = app.Lifetime.ApplicationStopping;
     _ = Task.Run(async () =>
     {
-        UpdateChecker.UpdateCheckResult update = await UpdateChecker.CheckAsync(currentVersion);
-        if (update.UpdateAvailable && update.LatestVersion is not null)
+        try
         {
-            app.Logger.LogWarning(
-                "[UpdateCheck] New GardenSandbox release available: {Current} -> {Latest}. Run Update_GardenSandbox.bat or visit {Url}",
-                update.CurrentVersion,
-                update.LatestVersion,
-                update.ReleaseUrl);
+            UpdateChecker.UpdateCheckResult update = await UpdateChecker.CheckAsync(currentVersion, cancellationToken: stoppingToken);
+            if (update.UpdateAvailable && update.LatestVersion is not null)
+            {
+                app.Logger.LogWarning(
+                    "[UpdateCheck] New GardenSandbox release available: {Current} -> {Latest}. Run Update_GardenSandbox.bat or visit {Url}",
+                    update.CurrentVersion,
+                    update.LatestVersion,
+                    update.ReleaseUrl);
+            }
+            else if (update.LatestVersion is not null)
+            {
+                app.Logger.LogInformation(
+                    "[UpdateCheck] Up to date ({Current}).",
+                    update.CurrentVersion);
+            }
         }
-        else if (update.LatestVersion is not null)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            app.Logger.LogInformation(
-                "[UpdateCheck] Up to date ({Current}).",
-                update.CurrentVersion);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning("[UpdateCheck] Check skipped: {Message}", ex.Message);
         }
     });
 
@@ -147,22 +162,26 @@ if (!AppDomain.CurrentDomain.FriendlyName.Contains("testhost", StringComparison.
     {
         string scenesDir = Path.Combine(Path.GetFullPath(cacheRoot), "episode_scenes");
         string manifestUrl = SceneIntegritySync.DeriveManifestUrl(communityScenesBase);
+        HttpClient cdnClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient("CdnUpstream");
         _ = Task.Run(async () =>
         {
             try
             {
-                HttpClient cdnClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient("CdnUpstream");
                 SceneIntegritySync.SyncReport report = await SceneIntegritySync.VerifyAndRepairAsync(
                     scenesDir,
                     manifestUrl,
                     communityScenesBase,
-                    cdnClient);
+                    cdnClient,
+                    stoppingToken);
                 if (report.Replaced > 0 || report.Failed > 0)
                 {
                     app.Logger.LogInformation(
                         "[SceneIntegrity] Checked={Checked} Replaced={Replaced} Failed={Failed} SkippedLocal={Skipped}",
                         report.Checked, report.Replaced, report.Failed, report.SkippedMissing);
                 }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
             }
             catch (Exception ex)
             {
@@ -196,7 +215,8 @@ public partial class Program { }
 
 sealed class OverwriteFileLoggerProvider : ILoggerProvider
 {
-    private readonly StreamWriter? _writer;
+    private StreamWriter? _writer;
+    private bool _disposed;
     private readonly object _lock = new();
 
     public OverwriteFileLoggerProvider(string path)
@@ -214,26 +234,43 @@ sealed class OverwriteFileLoggerProvider : ILoggerProvider
             string ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.1";
             _writer.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] === PrivateServer v{ver} started ===");
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _writer = null;
         }
     }
 
-    public ILogger CreateLogger(string categoryName) => new FileLogger(categoryName, _writer, _lock);
+    public ILogger CreateLogger(string categoryName) => new FileLogger(categoryName, this);
+
+    private void WriteLine(string line)
+    {
+        lock (_lock)
+        {
+            if (_disposed || _writer is null)
+            {
+                return;
+            }
+
+            _writer.WriteLine(line);
+        }
+    }
+
+    private bool CanWrite => !_disposed && _writer is not null;
 
     public void Dispose()
     {
         lock (_lock)
         {
+            _disposed = true;
             _writer?.Dispose();
+            _writer = null;
         }
     }
 
-    private sealed class FileLogger(string category, StreamWriter? writer, object sync) : ILogger
+    private sealed class FileLogger(string category, OverwriteFileLoggerProvider provider) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => writer is not null && logLevel >= LogLevel.Information;
+        public bool IsEnabled(LogLevel logLevel) => provider.CanWrite && logLevel >= LogLevel.Information;
 
         public void Log<TState>(
             LogLevel logLevel,
@@ -242,7 +279,7 @@ sealed class OverwriteFileLoggerProvider : ILoggerProvider
             Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (writer is null || !IsEnabled(logLevel))
+            if (!IsEnabled(logLevel))
             {
                 return;
             }
@@ -253,10 +290,7 @@ sealed class OverwriteFileLoggerProvider : ILoggerProvider
                 line += Environment.NewLine + exception;
             }
 
-            lock (sync)
-            {
-                writer.WriteLine(line);
-            }
+            provider.WriteLine(line);
         }
     }
 }
