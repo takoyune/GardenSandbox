@@ -219,8 +219,11 @@ public static class BattleMazeAndArenaEndpoints
         IReadOnlyList<BattleUnitSpec> enemies = stage?.Enemies ?? DefaultFallbackEnemies();
         int seed = questId > 0 ? unchecked((int)(questId ^ (partyId << 16))) : 1337;
         string bgm = stage?.BgmAssetId ?? "15";
+        string fieldConfigJson = stage?.LocationMasterId is 10001L or 10002L
+            ? "{\"FieldAssetId\":\"Maze\",\"FieldVisualEffectsAssetIds\":[\"BattleSmoke\",\"BattleDust\"]}"
+            : "{\"FieldAssetId\":\"Simulation_General\",\"FieldVisualEffectsAssetIds\":[\"BattleDust\"]}";
 
-        BattleSimulationResult sim = BattleSimulator.Simulate(allies, enemies, seed: seed, bgmAssetId: bgm);
+        BattleSimulationResult sim = BattleSimulator.Simulate(allies, enemies, seed: seed, bgmAssetId: bgm, fieldConfigJson: fieldConfigJson);
         logger?.LogInformation(
             "[BattleStart] partyId={PartyId} questId={QuestId} stage={Stage} loc={LocId} seq={Seq} allies={Allies} enemies={Enemies} turns={Turns} events={Events} isWin={IsWin}",
             partyId,
