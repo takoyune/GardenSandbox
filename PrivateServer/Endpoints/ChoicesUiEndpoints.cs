@@ -190,6 +190,36 @@ public static class ChoicesUiEndpoints
             return Results.Json(new { ok = true, cleared });
         });
 
+        app.MapGet("/sandbox/main-quest", (SaveStore saveStore) =>
+        {
+            var p = saveStore.GetMainQuestProgress();
+            return Results.Json(new { normalSeq = p.NormalSeq, normalMax = p.NormalMax, hardSeq = p.HardSeq, hardMax = p.HardMax });
+        });
+
+        app.MapPost("/sandbox/main-quest/reset", (SaveStore saveStore) =>
+        {
+            saveStore.SetMainQuestSequences(0, 0);
+            var p = saveStore.GetMainQuestProgress();
+            return Results.Json(new { ok = true, normalSeq = p.NormalSeq, normalMax = p.NormalMax, hardSeq = p.HardSeq, hardMax = p.HardMax });
+        });
+
+        app.MapPost("/sandbox/main-quest/clear-all", (SaveStore saveStore) =>
+        {
+            var before = saveStore.GetMainQuestProgress();
+            saveStore.SetMainQuestSequences(before.NormalMax, before.HardMax);
+            var after = saveStore.GetMainQuestProgress();
+            return Results.Json(new { ok = true, normalSeq = after.NormalSeq, normalMax = after.NormalMax, hardSeq = after.HardSeq, hardMax = after.HardMax });
+        });
+
+        app.MapPost("/sandbox/main-quest/advance", (SaveStore saveStore) =>
+        {
+            var before = saveStore.GetMainQuestProgress();
+            int next = Math.Min(before.NormalMax, before.NormalSeq + 1);
+            saveStore.SetMainQuestSequences(next, null);
+            var after = saveStore.GetMainQuestProgress();
+            return Results.Json(new { ok = true, normalSeq = after.NormalSeq, normalMax = after.NormalMax, hardSeq = after.HardSeq, hardMax = after.HardMax });
+        });
+
         app.MapGet("/sandbox/choices-ui", () => Results.Content(ChoicesUiHtml, "text/html; charset=utf-8"));
 
         return app;
@@ -705,6 +735,43 @@ public static class ChoicesUiEndpoints
 
   .panel { display: none; }
   .panel.active { display: block; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .tab {
+    appearance: none;
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--text);
+  }
+  .mq-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+  }
+  .mq-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .mq-row:last-of-type { border-bottom: none; }
+  .mq-val { color: var(--text); font-variant-numeric: tabular-nums; }
+  .mq-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
   .empty {
     color: var(--muted);
     font-size: 13px;
@@ -738,13 +805,40 @@ public static class ChoicesUiEndpoints
     </div>
   </header>
 
-  <div class="toolbar">
-    <input id="q" type="text" placeholder="Filter by chapter, character, or choice text..." />
-    <button class="btn" onclick="loadAll()">Search</button>
-    <button class="btn btn-quiet" onclick="resetAll()">Reset all</button>
+  <div class="tabs">
+    <button id="tab-choices" class="tab active" onclick="switchTab('choices')">Story Choices</button>
+    <button id="tab-mq" class="tab" onclick="switchTab('mq')">Main Quest</button>
   </div>
-  <div id="count" class="hint" style="margin: -8px 0 18px;"></div>
-  <div id="list"></div>
+
+  <div id="panel-choices" class="panel active">
+    <div class="toolbar">
+      <input id="q" type="text" placeholder="Filter by chapter, character, or choice text..." />
+      <button class="btn" onclick="loadAll()">Search</button>
+      <button class="btn btn-quiet" onclick="resetAll()">Reset all</button>
+    </div>
+    <div id="count" class="hint" style="margin: -8px 0 18px;"></div>
+    <div id="list"></div>
+  </div>
+
+  <div id="panel-mq" class="panel">
+    <div class="mq-card">
+      <div style="font-size:15px;font-weight:500;margin-bottom:4px;">Main Quest Progress</div>
+      <div class="hint" style="margin-bottom:14px;">Changes save to <code>private_save.json</code> immediately — restart the game to apply. Characters, memories, and episodes stay unlocked.</div>
+      <div class="mq-row">
+        <span>Main Quest (Normal)</span>
+        <span id="mq-normal" class="mq-val">—</span>
+      </div>
+      <div class="mq-row">
+        <span>Main Quest (Hard)</span>
+        <span id="mq-hard" class="mq-val">—</span>
+      </div>
+      <div class="mq-actions">
+        <button class="btn" onclick="clearAllMainQuest()">Clear all Main Quest battles</button>
+        <button class="btn btn-quiet" onclick="skipNextMainQuest()">Clear next stage (+1)</button>
+        <button class="btn btn-quiet" onclick="resetMainQuest()">Reset all Main Quest</button>
+      </div>
+    </div>
+  </div>
 </div>
 <div id="toast" class="toast"></div>
 <script>
@@ -1019,8 +1113,51 @@ async function resetAll() {
   loadAll();
 }
 
+function switchTab(name) {
+  document.getElementById('tab-choices').classList.toggle('active', name === 'choices');
+  document.getElementById('tab-mq').classList.toggle('active', name === 'mq');
+  document.getElementById('panel-choices').classList.toggle('active', name === 'choices');
+  document.getElementById('panel-mq').classList.toggle('active', name === 'mq');
+  if (name === 'mq') loadMainQuest();
+}
+
+async function loadMainQuest() {
+  const res = await fetch('/sandbox/main-quest');
+  if (!res.ok) return;
+  const d = await res.json();
+  document.getElementById('mq-normal').textContent = `${d.normalSeq} / ${d.normalMax}`;
+  document.getElementById('mq-hard').textContent = `${d.hardSeq} / ${d.hardMax}`;
+}
+
+async function resetMainQuest() {
+  if (!confirm('Reset Main Quest (Normal & Hard) progress back to 0?')) return;
+  const res = await fetch('/sandbox/main-quest/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (res.ok) {
+    toast('Main Quest reset to stage 0');
+    loadMainQuest();
+  }
+}
+
+async function clearAllMainQuest() {
+  if (!confirm('Mark all Main Quest (Normal & Hard) stages and battles as cleared?')) return;
+  const res = await fetch('/sandbox/main-quest/clear-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (res.ok) {
+    toast('All Main Quest battles marked cleared');
+    loadMainQuest();
+  }
+}
+
+async function skipNextMainQuest() {
+  const res = await fetch('/sandbox/main-quest/advance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (res.ok) {
+    toast('Cleared next Main Quest Normal stage (+1)');
+    loadMainQuest();
+  }
+}
+
 qEl.addEventListener('keydown', e => { if (e.key === 'Enter') loadAll(); });
 loadAll();
+loadMainQuest();
 </script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using PrivateServer.Battle;
 using PrivateServer.Codec;
 
 namespace PrivateServer.State;
@@ -55,6 +56,7 @@ public sealed class SaveStore
     private readonly Dictionary<long, long> _episodeChapterByEpisodeId = new();
     private readonly List<(long RouteAChapterId, long RouteBChapterId, string ChapterLabel, string RouteATitle, string RouteARouteName, string RouteBTitle, string RouteBRouteName)> _routePairs = new();
     private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
+    private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
     private SaveProfile _profile;
 
     public SaveStore(string savePath, string? masterDataPath = null)
@@ -812,6 +814,7 @@ public sealed class SaveStore
             {
                 masterPkg = ApiEnvelope.DecodeMasterDataFile(masterDataPath);
                 IndexGachaMasterLookupLocked(masterPkg.Objects);
+                _battleCatalog = MasterBattleCatalog.FromObjects(masterPkg.Objects);
             }
 
             if (File.Exists(_savePath))
@@ -1404,6 +1407,69 @@ public sealed class SaveStore
         }
 
         return ($"Unit {charMasterId}", $"Unit {charMasterId}");
+    }
+
+    public BattleStageSpec? GetBattleStage(long questId) => _battleCatalog.GetStage(questId);
+
+    public MasterBattleCatalog.CharStatRow? GetCharacterBattleStats(long charMasterId) =>
+        _battleCatalog.GetCharacterStats(charMasterId);
+
+    public (long LocationMasterId, int MaxSequence)? AdvanceLocationForEpisode(long episodeId, long? locationId = null)
+    {
+        var node = _battleCatalog.GetLocationNodeForEpisode(episodeId, locationId);
+        if (node is null) return null;
+        int finalSeq = node.Value.Sequence;
+        UpdateProfile(p =>
+        {
+            int idx = p.Locations.FindIndex(l => l.LocationMasterId == node.Value.LocationMasterId);
+            if (idx >= 0)
+            {
+                finalSeq = Math.Max(p.Locations[idx].MaxSequence, node.Value.Sequence);
+                p.Locations[idx] = p.Locations[idx] with { MaxSequence = finalSeq };
+            }
+            else
+            {
+                p.Locations.Add(new LocationClearRecord(node.Value.LocationMasterId, node.Value.Sequence));
+            }
+            return true;
+        });
+        return (node.Value.LocationMasterId, finalSeq);
+    }
+
+    public (int NormalSeq, int NormalMax, int HardSeq, int HardMax) GetMainQuestProgress()
+    {
+        lock (_sync)
+        {
+            int normalSeq = _profile.Locations.FirstOrDefault(l => l.LocationMasterId == 10001L)?.MaxSequence ?? 0;
+            int hardSeq = _profile.Locations.FirstOrDefault(l => l.LocationMasterId == 10002L)?.MaxSequence ?? 0;
+            int normalMax = Math.Max(_battleCatalog.GetMaxSequence(10001L), normalSeq);
+            int hardMax = Math.Max(_battleCatalog.GetMaxSequence(10002L), hardSeq);
+            return (normalSeq, normalMax, hardSeq, hardMax);
+        }
+    }
+
+    public void SetMainQuestSequences(int? normalSeq, int? hardSeq)
+    {
+        UpdateProfile(p =>
+        {
+            if (normalSeq is int nSeq)
+            {
+                int clamped = Math.Max(0, nSeq);
+                int idx = p.Locations.FindIndex(l => l.LocationMasterId == 10001L);
+                if (idx >= 0) p.Locations[idx] = p.Locations[idx] with { MaxSequence = clamped };
+                else p.Locations.Add(new LocationClearRecord(10001L, clamped));
+            }
+
+            if (hardSeq is int hSeq)
+            {
+                int clamped = Math.Max(0, hSeq);
+                int idx = p.Locations.FindIndex(l => l.LocationMasterId == 10002L);
+                if (idx >= 0) p.Locations[idx] = p.Locations[idx] with { MaxSequence = clamped };
+                else p.Locations.Add(new LocationClearRecord(10002L, clamped));
+            }
+
+            return true;
+        });
     }
 
     public IReadOnlyList<(long Id, string Name, string Description, string AssetId, int Rarity)> PickMazeRelics(int count)

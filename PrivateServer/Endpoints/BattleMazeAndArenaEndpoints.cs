@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using PrivateServer.Battle;
 using PrivateServer.State;
 
 namespace PrivateServer.Endpoints;
@@ -34,20 +35,26 @@ public static class BattleMazeAndArenaEndpoints
 
     private static void MapBattleEndpoints(IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/battle/start", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+        app.MapPost("/api/battle/start", async (HttpRequest req, SaveStore saveStore, ILoggerFactory loggerFactory) =>
+        {
+            object?[] body = await MsgPackResults.ReadBodyArrayAsync(req);
+            long partyId = body.Length > 0 ? (MsgPackResults.ToNullableLong(body[0]) ?? 0L) : 0L;
+            long questId = body.Length > 1 ? (MsgPackResults.ToNullableLong(body[1]) ?? 0L) : 0L;
+            (object?[] result, object?[]? present) = ExecuteOfflineBattle(saveStore, includeMgResult: false, partyId: partyId, questId: questId, logger: loggerFactory.CreateLogger("PrivateServer.Battle"));
+            return MsgPackResults.Ok(result, present: present);
+        });
 
         app.MapPost("/api/battle/start-composite-tactic", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/battle/start-total-war", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/battle/start-debug", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/battle/start-debug-json", (SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: false).Result));
 
         app.MapPost("/api/locations/{mLocationId:long}/viewChangeStage", (long mLocationId) =>
             MsgPackResults.Ok(MsgPackResults.Bool(true)));
@@ -197,38 +204,88 @@ public static class BattleMazeAndArenaEndpoints
             MsgPackResults.Ok(BuildMgBattleOpponents(saveStore.GetProfile())));
 
         app.MapPost("/api/mg-battle/start", (long? uMgBattleOpponentId, SaveStore saveStore) =>
-            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: true)));
+            MsgPackResults.Ok(ExecuteOfflineBattle(saveStore, includeMgResult: true).Result));
 
         app.MapPost("/api/mg-battle/change-event-entry", (bool? isEventEntryGranted) =>
             MsgPackResults.Ok(MsgPackResults.Bool(true)));
     }
 
-    private static object?[] ExecuteOfflineBattle(SaveStore saveStore, bool includeMgResult)
+    private static (object?[] Result, object?[]? Present) ExecuteOfflineBattle(SaveStore saveStore, bool includeMgResult, long partyId = 0L, long questId = 0L, ILogger? logger = null)
     {
-        saveStore.UpdateProfile(p =>
-        {
-            p.Currency.Money += 2500;
-            p.User.RankPoint += 100;
-            return true;
-        });
+        SaveProfile profile = saveStore.GetProfile();
+        List<CharacterRecord> partyChars = ResolveMazePartyCharacters(profile, partyId);
+        List<BattleUnitSpec> allies = BuildAllySpecs(saveStore, partyChars);
+        BattleStageSpec? stage = questId > 0 ? saveStore.GetBattleStage(questId) : null;
+        IReadOnlyList<BattleUnitSpec> enemies = stage?.Enemies ?? DefaultFallbackEnemies();
+        int seed = questId > 0 ? unchecked((int)(questId ^ (partyId << 16))) : 1337;
+        string bgm = stage?.BgmAssetId ?? "15";
+        string fieldConfigJson = ResolveBattlefieldConfigJson(stage, includeMgResult);
 
-        object?[] events =
+        BattleSimulationResult sim = BattleSimulator.Simulate(allies, enemies, seed: seed, bgmAssetId: bgm, fieldConfigJson: fieldConfigJson);
+        logger?.LogInformation(
+            "[BattleStart] partyId={PartyId} questId={QuestId} stage={Stage} loc={LocId} seq={Seq} allies={Allies} enemies={Enemies} turns={Turns} events={Events} isWin={IsWin}",
+            partyId,
+            questId,
+            stage?.Name ?? "fallback",
+            stage?.LocationMasterId ?? 0L,
+            stage?.Sequence ?? 0,
+            allies.Count,
+            enemies.Count,
+            sim.TurnsPlayed,
+            sim.Events.Length,
+            sim.IsWin);
+
+        object?[] rewards = Array.Empty<object?>();
+        object?[]? present = null;
+        if (sim.IsWin)
         {
-            new object?[] { 8, new object?[] { 120, 1 } }, // BattleEndedEvent(Tick=120, Outcome=Victory)
-        };
-        object?[] rewards =
-        {
-            MsgPackResults.ReceivedThing(5, 0L, 2500),
-            MsgPackResults.ReceivedThing(7, 0L, 100),
-        };
-        object?[] battleResult = { true, rewards };
+            long advancedLocId = 0L;
+            int advancedSeq = 0;
+            saveStore.UpdateProfile(p =>
+            {
+                p.Currency.Money += 2500;
+                p.User.RankPoint += 100;
+                if (stage is not null && stage.LocationMasterId > 0 && stage.Sequence > 0)
+                {
+                    int idx = p.Locations.FindIndex(l => l.LocationMasterId == stage.LocationMasterId);
+                    if (idx >= 0)
+                    {
+                        int nextSeq = Math.Max(p.Locations[idx].MaxSequence, stage.Sequence);
+                        p.Locations[idx] = p.Locations[idx] with { MaxSequence = nextSeq };
+                        advancedLocId = stage.LocationMasterId;
+                        advancedSeq = nextSeq;
+                    }
+                    else
+                    {
+                        p.Locations.Add(new LocationClearRecord(stage.LocationMasterId, stage.Sequence));
+                        advancedLocId = stage.LocationMasterId;
+                        advancedSeq = stage.Sequence;
+                    }
+                }
+                return true;
+            });
+
+            if (advancedLocId > 0)
+            {
+                object?[] locDto = { advancedLocId, advancedLocId, advancedSeq, advancedSeq, DateTimeOffset.UtcNow, 0 };
+                present = new object?[] { new object?[] { 75, locDto } };
+            }
+
+            rewards = new object?[]
+            {
+                MsgPackResults.ReceivedThing(5, 0L, 2500),
+                MsgPackResults.ReceivedThing(7, 0L, 100),
+            };
+        }
+
+        object?[] battleResult = { sim.IsWin, rewards };
         object?[]? mgResult = includeMgResult
             ? new object?[] { 1000, 1000, 500, 1500, 4000 }
             : null;
 
-        return new object?[]
+        object?[] result =
         {
-            events,
+            sim.Events,
             battleResult,
             null,
             true,
@@ -236,7 +293,124 @@ public static class BattleMazeAndArenaEndpoints
             mgResult,
             null,
         };
+        return (result, present);
     }
+
+    private static List<BattleUnitSpec> BuildAllySpecs(SaveStore saveStore, List<CharacterRecord> partyChars)
+    {
+        var specs = new List<BattleUnitSpec>(partyChars.Count);
+        for (int i = 0; i < partyChars.Count; i++)
+        {
+            CharacterRecord c = partyChars[i];
+            (string charName, string cardTitle) = saveStore.GetCharacterDisplay(c.CharacterMasterId);
+            MasterBattleCatalog.CharStatRow? row = saveStore.GetCharacterBattleStats(c.CharacterMasterId);
+            double ratio = Math.Clamp((c.Level - 1) / 199.0, 0.0, 1.0);
+            long hp = row is null ? Math.Max(5000L, c.Level * 60L) : (long)Math.Round(row.MinHp + (row.MaxHp - row.MinHp) * ratio);
+            long atk = row is null ? Math.Max(1000L, c.Level * 30L) : (long)Math.Round(row.MinAtk + (row.MaxAtk - row.MinAtk) * ratio);
+            long def = row is null ? Math.Max(500L, c.Level * 15L) : (long)Math.Round(row.MinDef + (row.MaxDef - row.MinDef) * ratio);
+            long spd = row is null ? 500L : (long)Math.Round(row.MinSpd + (row.MaxSpd - row.MinSpd) * ratio);
+
+            specs.Add(new BattleUnitSpec(
+                MasterId: c.CharacterMasterId,
+                DataId: c.Id,
+                Name: cardTitle,
+                BaseName: charName,
+                AssetId: row?.AssetId ?? c.CharacterMasterId.ToString(),
+                ModelAssetId: row?.AssetId ?? c.CharacterMasterId.ToString(),
+                Team: 1,
+                Position: i + 1,
+                Level: Math.Max(1, c.Level),
+                Rarity: c.Rarity,
+                Attribute: row?.Attribute ?? 1,
+                RoleType: 1,
+                CombatPower: Math.Max(1000, c.CombatPower),
+                MaxHp: Math.Max(100L, hp),
+                Atk: Math.Max(10L, atk),
+                Def: Math.Max(0L, def),
+                Spd: Math.Max(1L, spd),
+                CritRate: row?.CritRate ?? 0.15f,
+                ConfigurationJson: null,
+                Type: 1));
+        }
+
+        return specs;
+    }
+
+    private static readonly string[] StoryFieldRotation =
+    {
+        "Maze",
+        "TrainingGround",
+        "CityDowntown",
+        "Harbor",
+        "Mountain",
+        "CityDowntown_Cloudysky",
+        "LOC_UnderGround",
+        "MassDriver_Inside",
+        "MassDriver_Top",
+        "Harbor_Night",
+        "Mountain_Night",
+        "Iwafune",
+        "Serenosia_General",
+        "Mountain_Snow",
+    };
+
+    private static string ResolveBattlefieldConfigJson(BattleStageSpec? stage, bool includeMgResult)
+    {
+        if (includeMgResult)
+        {
+            return "{\"FieldAssetId\":\"Coliseum\",\"FieldVisualEffectsAssetIds\":[\"BattleDust\"]}";
+        }
+
+        if (stage is null)
+        {
+            return "{\"FieldAssetId\":\"Simulation_General\",\"FieldVisualEffectsAssetIds\":[\"BattleDust\"]}";
+        }
+
+        // Simulation attribute towers (11001..11005)
+        string field = stage.LocationMasterId switch
+        {
+            11001L => "Simulation_General",
+            11002L => "Simulation_Aggressive",
+            11003L => "Simulation_Cute",
+            11004L => "Simulation_Smart",
+            11005L => "Simulation",
+            10001L or 10002L => stage.ChapterMasterId == 100001L
+                ? "Maze"
+                : StoryFieldRotation[(int)(Math.Abs(stage.ChapterMasterId) % StoryFieldRotation.Length)],
+            _ => "Simulation_General",
+        };
+
+        string vfx = field.StartsWith("Maze", StringComparison.Ordinal)
+            ? "[\"BattleSmoke\",\"BattleDust\"]"
+            : "[\"BattleDust\"]";
+        return $"{{\"FieldAssetId\":\"{field}\",\"FieldVisualEffectsAssetIds\":{vfx}}}";
+    }
+
+    private static BattleUnitSpec[] DefaultFallbackEnemies() =>
+        new[]
+        {
+            new BattleUnitSpec(
+                MasterId: 112130152L,
+                DataId: 112130152L,
+                Name: "Zakkera",
+                BaseName: "Zakkera",
+                AssetId: "e112103",
+                ModelAssetId: "e112103",
+                Team: 2,
+                Position: 1,
+                Level: 1,
+                Rarity: 1,
+                Attribute: 3,
+                RoleType: 2,
+                CombatPower: 2548,
+                MaxHp: 400L,
+                Atk: 300L,
+                Def: 250L,
+                Spd: 228L,
+                CritRate: 0.12f,
+                ConfigurationJson: "{\"MecanimScale\":1.28}",
+                Type: 1),
+        };
 
     private static void AdvanceMazeStep(ActiveMazeSession session, ref bool justFinished)
     {
