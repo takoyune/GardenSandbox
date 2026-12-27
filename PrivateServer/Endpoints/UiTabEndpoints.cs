@@ -65,16 +65,9 @@ public static class UiTabEndpoints
                     : p.TacticDayResult with { LastReceivedAt = nowUtc };
 
                 long activeTacticId = p.Tactic.TacticMasterId;
-                var existingGroups = new HashSet<int>(
-                    p.TacticCycleQuests
-                        .Where(cq => cq.TacticMasterId == activeTacticId)
-                        .Select(cq => cq.GroupNumber));
-
-                if (existingGroups.Count == 0)
+                if (!p.TacticCycleQuests.Any(cq => cq.TacticMasterId == activeTacticId))
                 {
-                    long nextCycleId = p.TacticCycleQuests.Count > 0
-                        ? p.TacticCycleQuests.Max(cq => cq.Id) + 1
-                        : 900001L;
+                    long nextCycleId = NextTacticCycleId(p);
 
                     foreach (int groupNumber in new[] { 1, 2, 4 })
                     {
@@ -108,11 +101,8 @@ public static class UiTabEndpoints
                 }
                 else
                 {
-                    long nextId = p.TacticCycleQuests.Count > 0
-                        ? p.TacticCycleQuests.Max(cq => cq.Id) + 1
-                        : 900001L;
                     p.TacticCycleQuests.Add(new TacticCycleQuestRecord(
-                        Id: nextId,
+                        Id: NextTacticCycleId(p),
                         TacticMasterId: mTacticId,
                         GroupNumber: groupId,
                         TacticDrawFlag: drawFlag ?? 0));
@@ -352,4 +342,9 @@ public static class UiTabEndpoints
         app.MapPost("/api/serial-code/use", () =>
             MsgPackResults.Ok(TabDtoFactory.CreateSerialCodeResult()));
     }
+
+    private static long NextTacticCycleId(SaveProfile profile) =>
+        profile.TacticCycleQuests.Count > 0
+            ? profile.TacticCycleQuests.Max(cq => cq.Id) + 1
+            : 900001L;
 }

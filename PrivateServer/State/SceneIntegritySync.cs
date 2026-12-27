@@ -124,8 +124,17 @@ public static class SceneIntegritySync
             // Hash mismatch -> re-download and atomically replace ONLY if new bytes verify cleanly
             try
             {
-                byte[] freshBytes = await httpClient.GetByteArrayAsync(baseUrl + sceneId + ".bin", ct);
-                if (freshBytes.Length == 0 || freshBytes.Length > BestHttpCacheSync.MaxSceneBinBytes)
+                using HttpResponseMessage resp = await httpClient.GetAsync(baseUrl + sceneId + ".bin", HttpCompletionOption.ResponseHeadersRead, ct);
+                if (!resp.IsSuccessStatusCode ||
+                    (resp.Content.Headers.ContentLength is long len && len > BestHttpCacheSync.MaxSceneBinBytes))
+                {
+                    failed++;
+                    continue;
+                }
+
+                await using Stream bodyStream = await resp.Content.ReadAsStreamAsync(ct);
+                byte[]? freshBytes = await IoHelpers.ReadStreamBoundedAsync(bodyStream, BestHttpCacheSync.MaxSceneBinBytes, ct);
+                if (freshBytes is null || freshBytes.Length == 0)
                 {
                     failed++;
                     continue;
@@ -137,12 +146,10 @@ public static class SceneIntegritySync
                     continue;
                 }
 
-                string tmpPath = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                await File.WriteAllBytesAsync(tmpPath, freshBytes, ct);
-                File.Move(tmpPath, filePath, overwrite: true);
+                await IoHelpers.WriteFileAtomicAsync(filePath, freshBytes, ct);
                 replaced++;
             }
-            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is IOException)
+            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested) || ex is IOException)
             {
                 failed++;
             }

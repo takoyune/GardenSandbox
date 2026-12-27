@@ -234,9 +234,23 @@ public static class AccountSceneSync
 
                     if (!string.IsNullOrWhiteSpace(relPath))
                     {
-                        string cdnUrl = relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                            ? relPath
-                            : privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
+                        string cdnUrl;
+                        if (relPath.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!Uri.TryCreate(relPath, UriKind.Absolute, out Uri? absUri) ||
+                                !string.Equals(absUri.Scheme, "https", StringComparison.OrdinalIgnoreCase) ||
+                                absUri.IsLoopback)
+                            {
+                                output.WriteLine($"  [!] [{i + 1}/{remainingScenes.Count}] Skipped unsafe URL for {sceneId}.bin");
+                                continue;
+                            }
+
+                            cdnUrl = absUri.AbsoluteUri;
+                        }
+                        else
+                        {
+                            cdnUrl = privateCdnUrl.TrimEnd('/') + "/" + relPath.TrimStart('/');
+                        }
 
                         byte[]? bytes = await TryDownloadSceneBytesWithRetryAsync(http, cdnUrl, ct);
                         if (bytes is not null)
@@ -249,9 +263,7 @@ public static class AccountSceneSync
                             {
                                 string destPath = Path.Combine(scenesCacheDir, $"{sceneId}.bin");
                                 bool replacingStub = File.Exists(destPath) && BestHttpCacheSync.IsSceneBinEmptyOrStub(destPath);
-                                string tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                                await File.WriteAllBytesAsync(tmpPath, bytes, ct);
-                                File.Move(tmpPath, destPath, overwrite: true);
+                                await IoHelpers.WriteFileAtomicAsync(destPath, bytes, ct);
                                 downloaded++;
                                 worldDownloaded++;
                                 gotScene = true;
@@ -515,7 +527,8 @@ public static class AccountSceneSync
                     return null;
                 }
 
-                return await binResp.Content.ReadAsByteArrayAsync(ct);
+                await using Stream bodyStream = await binResp.Content.ReadAsStreamAsync(ct);
+                return await IoHelpers.ReadStreamBoundedAsync(bodyStream, BestHttpCacheSync.MaxSceneBinBytes, ct);
             }
             catch (Exception ex) when ((ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested)) && attempt < 2)
             {

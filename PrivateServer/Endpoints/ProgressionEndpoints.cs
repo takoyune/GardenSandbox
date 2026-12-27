@@ -205,21 +205,31 @@ public static class ProgressionEndpoints
                     object?[] pair = MsgPackResults.ToArray(gift);
                     long? itemId = pair.Length > 0 ? MsgPackResults.ToNullableLong(pair[0]) : null;
                     int qty = pair.Length > 1 ? (MsgPackResults.ToNullableInt(pair[1]) ?? 1) : 1;
-                    totalQty += Math.Max(1, qty);
+                    if (qty <= 0)
+                    {
+                        continue;
+                    }
+
+                    totalQty += qty;
                     if (itemId is long iid)
                     {
                         ConsumeItemStockLocked(p, iid, qty);
                     }
                 }
 
+                if (totalQty <= 0)
+                {
+                    return Array.Empty<object?>();
+                }
+
                 int idx = p.Characters.FindIndex(c => c.Id == uCharacterId || c.CharacterMasterId == uCharacterId);
                 if (idx >= 0)
                 {
                     CharacterRecord c = p.Characters[idx];
-                    int gainedPts = Math.Max(1, totalQty) * 100;
+                    int gainedPts = totalQty * 100;
                     p.Characters[idx] = c with
                     {
-                        AffectionLevel = Math.Min(30, c.AffectionLevel + Math.Max(1, totalQty)),
+                        AffectionLevel = Math.Min(30, c.AffectionLevel + totalQty),
                         AffectionLevelPoint = c.AffectionLevelPoint + gainedPts,
                     };
                     return new object?[] { SaveStore.ToTaggedCharacter(p.Characters[idx]) };

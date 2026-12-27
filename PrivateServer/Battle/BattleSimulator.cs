@@ -42,15 +42,7 @@ public static class BattleSimulator
         var pawnSpawns = new List<object?>(allies.Count + enemies.Count);
 
         long nextPawnId = 1L;
-        foreach (BattleUnitSpec spec in allies)
-        {
-            var unit = new SimUnit { PawnId = nextPawnId++, Spec = spec, Hp = Math.Max(1L, spec.MaxHp) };
-            units.Add(unit);
-            pawns.Add(BuildPawnMasterView(unit));
-            pawnSpawns.Add(BuildPawnSpawnMasterView(unit.PawnId, unit.Spec.Team, waveNumber: 1));
-        }
-
-        foreach (BattleUnitSpec spec in enemies)
+        foreach (BattleUnitSpec spec in allies.Concat(enemies))
         {
             var unit = new SimUnit { PawnId = nextPawnId++, Spec = spec, Hp = Math.Max(1L, spec.MaxHp) };
             units.Add(unit);
@@ -153,7 +145,7 @@ public static class BattleSimulator
 
         long allyHp = units.Where(u => u.Spec.Team == 1).Sum(u => u.Hp);
         long enemyHp = units.Where(u => u.Spec.Team == 2).Sum(u => u.Hp);
-        bool isWin = enemyHp == 0 || (allyHp > 0 && allyHp >= enemyHp);
+        bool isWin = allyHp > 0 && (enemyHp == 0 || allyHp >= enemyHp);
         int outcome = isWin ? OutcomeVictory : OutcomeDefeat;
 
         events.Add(new object?[] { 8, new object?[] { tick + 10, outcome } }); // BattleEndedEvent
@@ -203,8 +195,8 @@ public static class BattleSimulator
     // PawnView (live 1.0.81 wire len = 11: Id, Team, Status[15], Location[3], Buffs, Debuffs, 5x null)
     private static object?[] BuildPawnView(SimUnit u)
     {
-        // Valid 2x3 formation grid: pos 1..3 -> (row 1, col 1..3), pos 4..5 -> (row 2, col 1..2)
-        int pos = Math.Max(1, u.Spec.Position);
+        // Valid 2x3 formation grid: pos 1..3 -> (row 1, col 1..3), pos 4..6 -> (row 2, col 1..3)
+        int pos = Math.Clamp(u.Spec.Position, 1, 6);
         int row = pos <= 3 ? 1 : 2;
         int col = pos <= 3 ? pos : pos - 3;
         return new object?[]

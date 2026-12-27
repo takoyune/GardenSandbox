@@ -21,25 +21,13 @@ public static class UrlRewriter
             TryReplaceHostPrefix(url, "wss://www.liminalprotocol.com", LocalWsOrigin, out rewritten) ||
             TryReplaceHostPrefix(url, "ws://www.liminalprotocol.com", LocalWsOrigin, out rewritten) ||
             TryReplaceHostPrefix(url, "wss://liminalprotocol.com", LocalWsOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "ws://liminalprotocol.com", LocalWsOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "https://api-game-eastus2.muvluv-girls-garden.com", LocalApiOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "http://api-game-eastus2.muvluv-girls-garden.com", LocalApiOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "wss://api-game-eastus2.muvluv-girls-garden.com", LocalWsOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "ws://api-game-eastus2.muvluv-girls-garden.com", LocalWsOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "https://api-game-eastasia.muvluv-girls-garden.com", LocalApiOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "http://api-game-eastasia.muvluv-girls-garden.com", LocalApiOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "wss://api-game-eastasia.muvluv-girls-garden.com", LocalWsOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "ws://api-game-eastasia.muvluv-girls-garden.com", LocalWsOrigin, out rewritten))
+            TryReplaceHostPrefix(url, "ws://liminalprotocol.com", LocalWsOrigin, out rewritten))
         {
             return true;
         }
 
         if (TryReplaceHostPrefix(url, "https://yeuv.rwmoju.com", LocalCdnOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "http://yeuv.rwmoju.com", LocalCdnOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "https://assets-eastus2.muvluv-girls-garden.com", LocalCdnOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "http://assets-eastus2.muvluv-girls-garden.com", LocalCdnOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "https://assets-eastasia.muvluv-girls-garden.com", LocalCdnOrigin, out rewritten) ||
-            TryReplaceHostPrefix(url, "http://assets-eastasia.muvluv-girls-garden.com", LocalCdnOrigin, out rewritten))
+            TryReplaceHostPrefix(url, "http://yeuv.rwmoju.com", LocalCdnOrigin, out rewritten))
         {
             return true;
         }
@@ -130,9 +118,22 @@ public static class UrlRewriter
         if (url.StartsWith(sourceOrigin, StringComparison.OrdinalIgnoreCase))
         {
             int nextIndex = sourceOrigin.Length;
-            if (url.Length == nextIndex || url[nextIndex] is '/' or '?' or '#' or ':')
+            if (url.Length == nextIndex)
+            {
+                rewritten = targetOrigin;
+                return true;
+            }
+
+            if (url[nextIndex] is '/' or '?' or '#')
             {
                 rewritten = targetOrigin + url[nextIndex..];
+                return true;
+            }
+
+            if (url[nextIndex] == ':')
+            {
+                int afterPort = url.IndexOfAny(new[] { '/', '?', '#' }, nextIndex + 1);
+                rewritten = afterPort >= 0 ? targetOrigin + url[afterPort..] : targetOrigin;
                 return true;
             }
         }

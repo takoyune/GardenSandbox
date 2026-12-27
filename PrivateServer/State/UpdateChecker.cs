@@ -126,6 +126,10 @@ public static class UpdateChecker
             bool available = IsNewerVersion(currentVersion, latestTag);
             return new UpdateCheckResult(available, NormalizeTag(currentVersion), latestTag, latestReleaseUrl);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception)
         {
             return new UpdateCheckResult(false, NormalizeTag(currentVersion), null, latestReleaseUrl);

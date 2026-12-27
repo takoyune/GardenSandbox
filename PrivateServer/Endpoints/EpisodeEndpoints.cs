@@ -22,18 +22,33 @@ public static class EpisodeEndpoints
                 return Results.BadRequest("Empty episode read payload.");
             }
 
-            object?[] payload = MessagePack.MessagePackSerializer.Deserialize<object?[]>(
-                body,
-                MessagePack.MessagePackSerializerOptions.Standard.WithResolver(MessagePack.Resolvers.ContractlessStandardResolver.Instance));
-            if (payload is null || payload.Length < 2 || payload[1] is null)
+            object?[]? payload;
+            try
+            {
+                payload = MessagePack.MessagePackSerializer.Deserialize<object?[]>(
+                    body,
+                    MessagePack.MessagePackSerializerOptions.Standard.WithResolver(MessagePack.Resolvers.ContractlessStandardResolver.Instance));
+            }
+            catch (MessagePack.MessagePackSerializationException)
+            {
+                return Results.BadRequest("Invalid MessagePack episode read payload.");
+            }
+
+            if (payload is null || payload.Length < 2 || !TryToLong(payload[1], out long episodeId))
             {
                 return Results.BadRequest("Expected [isSequenceUpdate, episodeId, locationId].");
             }
 
-            long episodeId = Convert.ToInt64(payload[1]);
-            long? locationId = payload.Length > 2 && payload[2] is not null
-                ? Convert.ToInt64(payload[2])
-                : null;
+            long? locationId = null;
+            if (payload.Length > 2 && payload[2] is not null)
+            {
+                if (!TryToLong(payload[2], out long parsedLocationId))
+                {
+                    return Results.BadRequest("Expected numeric locationId.");
+                }
+
+                locationId = parsedLocationId;
+            }
 
             bool isSequenceUpdate = payload[0] is bool b && b;
             saveStore.MarkEpisodeRead(episodeId, locationId);
@@ -102,19 +117,19 @@ public static class EpisodeEndpoints
                     if (communityResp.IsSuccessStatusCode &&
                         !(communityResp.Content.Headers.ContentLength is long len && len > BestHttpCacheSync.MaxSceneBinBytes))
                     {
-                        byte[] sceneBytes = await communityResp.Content.ReadAsByteArrayAsync(ct);
-                        if (BestHttpCacheSync.TryValidateSceneBin(sceneBytes, sceneId, out _))
+                        await using Stream communityStream = await communityResp.Content.ReadAsStreamAsync(ct);
+                        byte[]? sceneBytes = await IoHelpers.ReadStreamBoundedAsync(communityStream, BestHttpCacheSync.MaxSceneBinBytes, ct);
+                        if (sceneBytes is not null && BestHttpCacheSync.TryValidateSceneBin(sceneBytes, sceneId, out _))
                         {
-                            Directory.CreateDirectory(scenesCacheDir);
-                            string tmpPath = cachedBinPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                            await File.WriteAllBytesAsync(tmpPath, sceneBytes, ct);
-                            File.Move(tmpPath, cachedBinPath, overwrite: true);
+                            await IoHelpers.WriteFileAtomicAsync(cachedBinPath, sceneBytes, ct);
                             return MsgPackResults.Ok(new object[] { $"local/scenes/{sceneId}.bin" });
                         }
                     }
                 }
-                catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
+                catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
                 {
+                    loggerFactory.CreateLogger("EpisodeEndpoints")
+                        .LogDebug(ex, "Community scene fetch failed for {SceneId}", sceneId);
                 }
             }
 
@@ -126,7 +141,7 @@ public static class EpisodeEndpoints
                     $"https://www.liminalprotocol.com/api/episode/scenes/{sceneId}/dataSource",
                     ct);
             }
-            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
             {
                 return MsgPackResults.Ok(new object[] { $"local/empty_scene/{sceneId}.bin" });
             }
@@ -156,10 +171,7 @@ public static class EpisodeEndpoints
                     return MsgPackResults.Ok(new object[] { $"local/empty_scene/{sceneId}.bin" });
                 }
 
-                Directory.CreateDirectory(scenesCacheDir);
-                string tempPath = cachedPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                await File.WriteAllTextAsync(tempPath, text, ct);
-                File.Move(tempPath, cachedPath, overwrite: true);
+                await IoHelpers.WriteTextAtomicAsync(cachedPath, text, ct);
 
                 return MsgPackResults.Ok(new object[] { text });
             }
@@ -170,7 +182,12 @@ public static class EpisodeEndpoints
             long selId,
             SaveStore saveStore) =>
         {
-            long branchMasterId = selId >= 10 ? selId / 10 : selId;
+            if (selId <= 0 || sceneId < 0)
+            {
+                return Results.BadRequest("sceneId must be >= 0 and selId must be > 0.");
+            }
+
+            long branchMasterId = ResolveBranchMasterId(selId);
             SceneBranchRecord rec = saveStore.SetSceneBranch(sceneId, branchMasterId, selId);
             object?[] present =
             {
@@ -191,7 +208,7 @@ public static class EpisodeEndpoints
 
             long branchMasterId = req.BranchMasterId > 0
                 ? req.BranchMasterId
-                : (req.SelectionId >= 10 ? req.SelectionId / 10 : req.SelectionId);
+                : ResolveBranchMasterId(req.SelectionId);
             SceneBranchRecord rec = saveStore.SetSceneBranch(req.SceneId, branchMasterId, req.SelectionId);
             return Results.Json(rec);
         });
@@ -203,6 +220,25 @@ public static class EpisodeEndpoints
         });
 
         return app;
+    }
+
+    private static long ResolveBranchMasterId(long selId) => selId >= 10 ? selId / 10 : selId;
+
+    private static bool TryToLong(object? value, out long result)
+    {
+        switch (value)
+        {
+            case long l: result = l; return true;
+            case int i: result = i; return true;
+            case short s: result = s; return true;
+            case byte b: result = b; return true;
+            case ulong ul when ul <= long.MaxValue: result = (long)ul; return true;
+            case uint ui: result = ui; return true;
+            case ushort us: result = us; return true;
+            case sbyte sb: result = sb; return true;
+            case string str when long.TryParse(str, out long parsed): result = parsed; return true;
+            default: result = 0; return false;
+        }
     }
 
     public sealed record SceneBranchSetRequest(long SceneId, long BranchMasterId, long SelectionId);
