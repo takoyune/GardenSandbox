@@ -111,9 +111,11 @@ public static class BattleSimulator
                 if (targets.Count == 0) break;
 
                 SimUnit target = targets[rng.Next(targets.Count)];
-                long[] toAct = order.Skip(i).Where(u => u.Alive).Select(u => u.PawnId).ToArray();
+                object?[] currentPawnIdObj = { actor.PawnId };
+                object?[] toAct = order.Skip(i).Where(u => u.Alive).Select(u => (object?)new object?[] { u.PawnId }).ToArray();
+                object?[] actedObjs = acted.Select(id => (object?)new object?[] { id }).ToArray();
 
-                events.Add(new object?[] { 4, new object?[] { tick, actor.PawnId, toAct, acted.ToArray() } }); // ManeuverOrderUpdatedEvent
+                events.Add(new object?[] { 4, new object?[] { tick, currentPawnIdObj, toAct, actedObjs } }); // ManeuverOrderUpdatedEvent
                 object?[] actorView = BuildPawnView(actor);
                 object?[] skillIdObj = { BasicSkillId };
 

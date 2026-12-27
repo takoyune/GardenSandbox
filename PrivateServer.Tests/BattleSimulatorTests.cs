@@ -94,6 +94,12 @@ public sealed class BattleSimulatorTests
 
         object?[] targetEv = res.Events.Cast<object?[]>().First(e => (int)e[0]! == 14);
         Assert.Equal(7, Assert.IsType<object?[]>(targetEv[1]).Length);
+
+        object?[] maneuverEv = res.Events.Cast<object?[]>().First(e => (int)e[0]! == 4);
+        object?[] mPayload = Assert.IsType<object?[]>(maneuverEv[1]);
+        Assert.Single(Assert.IsType<object?[]>(mPayload[1])); // CurrentPawnId = PawnId[1]
+        object?[] pawnsToAct = Assert.IsType<object?[]>(mPayload[2]);
+        Assert.All(pawnsToAct, item => Assert.Single(Assert.IsType<object?[]>(item))); // PawnId[]
     }
 
     [Fact]
