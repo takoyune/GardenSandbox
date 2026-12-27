@@ -1436,6 +1436,42 @@ public sealed class SaveStore
         return (node.Value.LocationMasterId, finalSeq);
     }
 
+    public (int NormalSeq, int NormalMax, int HardSeq, int HardMax) GetMainQuestProgress()
+    {
+        lock (_sync)
+        {
+            int normalSeq = _profile.Locations.FirstOrDefault(l => l.LocationMasterId == 10001L)?.MaxSequence ?? 0;
+            int hardSeq = _profile.Locations.FirstOrDefault(l => l.LocationMasterId == 10002L)?.MaxSequence ?? 0;
+            int normalMax = Math.Max(_battleCatalog.GetMaxSequence(10001L), normalSeq);
+            int hardMax = Math.Max(_battleCatalog.GetMaxSequence(10002L), hardSeq);
+            return (normalSeq, normalMax, hardSeq, hardMax);
+        }
+    }
+
+    public void SetMainQuestSequences(int? normalSeq, int? hardSeq)
+    {
+        UpdateProfile(p =>
+        {
+            if (normalSeq is int nSeq)
+            {
+                int clamped = Math.Max(0, nSeq);
+                int idx = p.Locations.FindIndex(l => l.LocationMasterId == 10001L);
+                if (idx >= 0) p.Locations[idx] = p.Locations[idx] with { MaxSequence = clamped };
+                else p.Locations.Add(new LocationClearRecord(10001L, clamped));
+            }
+
+            if (hardSeq is int hSeq)
+            {
+                int clamped = Math.Max(0, hSeq);
+                int idx = p.Locations.FindIndex(l => l.LocationMasterId == 10002L);
+                if (idx >= 0) p.Locations[idx] = p.Locations[idx] with { MaxSequence = clamped };
+                else p.Locations.Add(new LocationClearRecord(10002L, clamped));
+            }
+
+            return true;
+        });
+    }
+
     public IReadOnlyList<(long Id, string Name, string Description, string AssetId, int Rarity)> PickMazeRelics(int count)
     {
         if (_mazeRelics.Count == 0)
