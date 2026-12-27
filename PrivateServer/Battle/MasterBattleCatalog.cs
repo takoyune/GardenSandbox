@@ -93,6 +93,7 @@ public sealed class MasterBattleCatalog
     private readonly Dictionary<long, QuestRow> _quests = new();
     private readonly Dictionary<long, LocationNodeRow> _nodeByQuestId = new();
     private readonly Dictionary<long, LocationNodeRow> _nodeByEpisodeId = new();
+    private readonly Dictionary<long, int> _maxSeqByLocationId = new();
     private readonly Dictionary<long, EnemyRow> _enemies = new();
     private readonly Dictionary<long, EnemyPartyRow> _enemyParties = new();
 
@@ -135,6 +136,9 @@ public sealed class MasterBattleCatalog
 
     public CharStatRow? GetCharacterStats(long characterMasterId) =>
         _chars.TryGetValue(characterMasterId, out CharStatRow? row) ? row : null;
+
+    public int GetMaxSequence(long locationId) =>
+        _maxSeqByLocationId.TryGetValue(locationId, out int seq) ? seq : 0;
 
     public (long LocationMasterId, int Sequence)? GetLocationNodeForEpisode(long episodeId, long? locationId = null)
     {
@@ -251,6 +255,10 @@ public sealed class MasterBattleCatalog
             ? row[24]!.ToString()!
             : "15";
         var node = new LocationNodeRow(locationId.Value, sequence.Value, bgm, chapterId ?? 0L);
+        if (!_maxSeqByLocationId.TryGetValue(locationId.Value, out int curMax) || sequence.Value > curMax)
+        {
+            _maxSeqByLocationId[locationId.Value] = sequence.Value;
+        }
         if (questId is long qid && qid > 0)
         {
             _nodeByQuestId[qid] = node;
