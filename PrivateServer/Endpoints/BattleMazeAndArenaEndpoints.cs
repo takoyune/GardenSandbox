@@ -219,9 +219,7 @@ public static class BattleMazeAndArenaEndpoints
         IReadOnlyList<BattleUnitSpec> enemies = stage?.Enemies ?? DefaultFallbackEnemies();
         int seed = questId > 0 ? unchecked((int)(questId ^ (partyId << 16))) : 1337;
         string bgm = stage?.BgmAssetId ?? "15";
-        string fieldConfigJson = stage?.LocationMasterId is 10001L or 10002L
-            ? "{\"FieldAssetId\":\"Maze\",\"FieldVisualEffectsAssetIds\":[\"BattleSmoke\",\"BattleDust\"]}"
-            : "{\"FieldAssetId\":\"Simulation_General\",\"FieldVisualEffectsAssetIds\":[\"BattleDust\"]}";
+        string fieldConfigJson = ResolveBattlefieldConfigJson(stage, includeMgResult);
 
         BattleSimulationResult sim = BattleSimulator.Simulate(allies, enemies, seed: seed, bgmAssetId: bgm, fieldConfigJson: fieldConfigJson);
         logger?.LogInformation(
@@ -336,6 +334,56 @@ public static class BattleMazeAndArenaEndpoints
         }
 
         return specs;
+    }
+
+    private static readonly string[] StoryFieldRotation =
+    {
+        "Maze",
+        "TrainingGround",
+        "CityDowntown",
+        "Harbor",
+        "Mountain",
+        "CityDowntown_Cloudysky",
+        "LOC_UnderGround",
+        "MassDriver_Inside",
+        "MassDriver_Top",
+        "Harbor_Night",
+        "Mountain_Night",
+        "Iwafune",
+        "Serenosia_General",
+        "Mountain_Snow",
+    };
+
+    private static string ResolveBattlefieldConfigJson(BattleStageSpec? stage, bool includeMgResult)
+    {
+        if (includeMgResult)
+        {
+            return "{\"FieldAssetId\":\"Coliseum\",\"FieldVisualEffectsAssetIds\":[\"BattleDust\"]}";
+        }
+
+        if (stage is null)
+        {
+            return "{\"FieldAssetId\":\"Simulation_General\",\"FieldVisualEffectsAssetIds\":[\"BattleDust\"]}";
+        }
+
+        // Simulation attribute towers (11001..11005)
+        string field = stage.LocationMasterId switch
+        {
+            11001L => "Simulation_General",
+            11002L => "Simulation_Aggressive",
+            11003L => "Simulation_Cute",
+            11004L => "Simulation_Smart",
+            11005L => "Simulation",
+            10001L or 10002L => stage.ChapterMasterId == 100001L
+                ? "Maze"
+                : StoryFieldRotation[(int)(Math.Abs(stage.ChapterMasterId) % StoryFieldRotation.Length)],
+            _ => "Simulation_General",
+        };
+
+        string vfx = field.StartsWith("Maze", StringComparison.Ordinal)
+            ? "[\"BattleSmoke\",\"BattleDust\"]"
+            : "[\"BattleDust\"]";
+        return $"{{\"FieldAssetId\":\"{field}\",\"FieldVisualEffectsAssetIds\":{vfx}}}";
     }
 
     private static BattleUnitSpec[] DefaultFallbackEnemies() =>
