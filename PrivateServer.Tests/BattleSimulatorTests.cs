@@ -69,16 +69,17 @@ public sealed class BattleSimulatorTests
         Assert.Equal(5, Assert.IsType<object?[]>(skills[0]).Length); // SkillMasterView[5]
 
         object?[] spawns = Assert.IsType<object?[]>(mdView[8]);
-        Assert.Equal(3, Assert.IsType<object?[]>(spawns[0]).Length); // PawnSpawnMasterView[3]
+        Assert.Equal(4, Assert.IsType<object?[]>(spawns[0]).Length); // PawnSpawnMasterView[4] (1.0.81 wire)
 
-        // PawnSpawnedEvent -> PawnView[8]
+        // PawnSpawnedEvent -> PawnView[11] (1.0.81 wire)
         object?[] spawned = Assert.IsType<object?[]>(res.Events[1]);
         Assert.Equal(1, spawned[0]);
         object?[] spawnPayload = Assert.IsType<object?[]>(spawned[1]);
-        Assert.Equal(8, Assert.IsType<object?[]>(spawnPayload[1]).Length);
+        Assert.Equal(11, Assert.IsType<object?[]>(spawnPayload[1]).Length);
 
-        // Contains TurnStartedEvent[3], PawnsAreTargetedEvent[7], PawnUsesSkillEvent, PawnReceivedDamageEvent[9], PawnDiedEvent
+        // Contains Tag 15, WaveStarted, TurnStartedEvent[3], ManeuverOrderUpdated, PawnPreparesSkill, PawnUsesSkill, PawnReceivedDamage, PawnDied
         int[] tags = res.Events.Select(e => (int)((object?[])e!)[0]!).ToArray();
+        Assert.Contains(15, tags); // Pre-wave sync event from live 1.0.81
         Assert.Contains(6, tags); // WaveStarted
         Assert.Contains(7, tags); // TurnStarted
         Assert.Contains(4, tags); // ManeuverOrderUpdated

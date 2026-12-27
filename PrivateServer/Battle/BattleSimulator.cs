@@ -33,8 +33,8 @@ public static class BattleSimulator
         IReadOnlyList<BattleUnitSpec> enemies,
         int seed = 1337,
         int maxTurns = 30,
-        string bgmAssetId = "10016",
-        string fieldConfigJson = "{\"FieldAssetId\":\"Maze\",\"FieldVisualEffectsAssetIds\":[\"BattleSmoke\",\"BattleDust\"]}")
+        string bgmAssetId = "15",
+        string fieldConfigJson = "{\"FieldAssetId\":\"Simulation_General\",\"FieldVisualEffectsAssetIds\":[\"BattleDust\"]}")
     {
         var rng = new Random(seed);
         var units = new List<SimUnit>(allies.Count + enemies.Count);
@@ -76,12 +76,15 @@ public static class BattleSimulator
         };
 
         var events = new List<object?>();
-        events.Add(new object?[] { 0, new object?[] { 0, masterDataView } }); // MasterDataUpdatedEvent
+        events.Add(new object?[] { 0, new object?[] { 1, masterDataView } }); // MasterDataUpdatedEvent (Tick=1)
 
         foreach (SimUnit u in units)
         {
-            events.Add(new object?[] { 1, new object?[] { 2, BuildPawnView(u), null, "" } }); // PawnSpawnedEvent
+            events.Add(new object?[] { 1, new object?[] { 2, BuildPawnView(u), null, "" } }); // PawnSpawnedEvent (Tick=2)
         }
+
+        // Tag 15 emitted by live 1.0.81 server between PawnSpawned and WaveStarted
+        events.Add(new object?[] { 15, new object?[] { 3 } });
 
         bool hasBoss = enemies.Any(e => e.Rarity >= 4);
         events.Add(new object?[] { 6, new object?[] { 4, 1, 1, hasBoss, 1 } }); // WaveStartedEvent team 1
@@ -193,21 +196,30 @@ public static class BattleSimulator
             null,
         };
 
-    // PawnSpawnMasterView (arrayLen = 3: PawnId, Team, WaveNumber)
+    // PawnSpawnMasterView (live 1.0.81 wire len = 4: [PawnId, Team, null, WaveNumber])
     private static object?[] BuildPawnSpawnMasterView(long pawnId, int team, int waveNumber) =>
-        new object?[] { new object?[] { pawnId }, team, waveNumber };
+        new object?[] { new object?[] { pawnId }, team, null, waveNumber };
 
-    // PawnView (arrayLen = 8: Id, Team, Status, Location, BuffsCount, DebuffsCount, StageTransitionsCount, StagesCount)
-    private static object?[] BuildPawnView(SimUnit u) =>
-        new object?[]
+    // PawnView (live 1.0.81 wire len = 11: Id, Team, Status[15], Location[3], Buffs, Debuffs, 5x null)
+    private static object?[] BuildPawnView(SimUnit u)
+    {
+        // Valid 2x3 formation grid: pos 1..3 -> (row 1, col 1..3), pos 4..5 -> (row 2, col 1..2)
+        int pos = Math.Max(1, u.Spec.Position);
+        int row = pos <= 3 ? 1 : 2;
+        int col = pos <= 3 ? pos : pos - 3;
+        return new object?[]
         {
             new object?[] { u.PawnId },
             u.Spec.Team,
-            new object?[] { u.Hp, u.Spec.MaxHp, 0, 0, 0, 0, 0.0f, 0, u.Spec.Atk, u.Spec.Def, u.Spec.Spd, u.Spec.CritRate, 0, 0, 0 },
-            new object?[] { u.Spec.Team, 1, u.Spec.Position },
+            new object?[] { u.Hp, u.Spec.MaxHp, 1, 1, 1, 1, 0.0f, 0, u.Spec.Atk, u.Spec.Def, u.Spec.Spd, u.Spec.CritRate, 0, 0, 0 },
+            new object?[] { u.Spec.Team, row, col },
             0,
             0,
-            0,
-            0,
+            null,
+            null,
+            null,
+            null,
+            null,
         };
+    }
 }
