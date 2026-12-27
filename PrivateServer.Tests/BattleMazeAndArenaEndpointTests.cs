@@ -88,8 +88,10 @@ public class BattleMazeAndArenaEndpointTests : IDisposable
             Assert.True(Convert.ToBoolean(env.Result[3])); // IsSuccess
 
             var events = Assert.IsType<object?[]>(env.Result[0]);
-            Assert.NotEmpty(events);
-            var endEv = Assert.IsType<object?[]>(events[0]);
+            Assert.True(events.Length > 3);
+            var startEv = Assert.IsType<object?[]>(events[0]);
+            Assert.Equal(0, Convert.ToInt32(startEv[0])); // MasterDataUpdatedEvent
+            var endEv = Assert.IsType<object?[]>(events[^1]);
             Assert.Equal(8, Convert.ToInt32(endEv[0])); // BattleEndedEvent
 
             var battleRes = Assert.IsType<object?[]>(env.Result[1]);
