@@ -2,7 +2,7 @@
 
 ![Release](https://img.shields.io/badge/release-v1.1.8-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.81-green)
-![Scenes](https://img.shields.io/badge/scenes-1%2C133%20%2F%201%2C307-orange)
+![Scenes](https://img.shields.io/badge/scenes-1%2C141%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 
 **Bahasa:** [English](README.md) | **Bahasa Indonesia**
@@ -49,7 +49,7 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 |---|---|---|
 | Karakter, Memory, Commander Rank | Berfungsi | Dibuat lokal di `private_save.json`. |
 | Main / Event / Character Episodes | Berfungsi | Script `.bin` lokal atau on-demand dengan proxy aset/suara/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.133 / 1.307** scene valid tersedia (**174** kurang: 12 `20*` terhapus di CDN, 50 `40*`, 112 `50*`). |
+| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.141 / 1.307** scene valid tersedia (**166** kurang: 12 `20*` terhapus di CDN, 42 `40*`, 112 `50*`). |
 | Pilihan Cerita & Rute Chapter A/B | Berfungsi | Dikelola lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Party, Upgrade, Affection, Maze | Sebagian / Eksperimental | Endpoint lokal dasar ada, belum setara penuh dengan server resmi. |
 | Multiplayer, Ranking, Top-up, Chat Live | Tidak Didukung | Khusus offline; hanya berjalan di `127.0.0.1:5055`. |
