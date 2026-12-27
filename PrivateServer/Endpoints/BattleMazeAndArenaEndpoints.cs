@@ -108,7 +108,7 @@ public static class BattleMazeAndArenaEndpoints
                 CurrentStep = 1,
                 TotalSteps = 5,
                 OreAmount = 150,
-                Phase = 3, // Start directly in opening Battle (matches official Maze flow)
+                Phase = 2,
                 Active = true,
             };
             MazeSessions[mazeId] = session;
@@ -178,26 +178,9 @@ public static class BattleMazeAndArenaEndpoints
             {
                 if (session.Phase == 3)
                 {
-                    if (session.CurrentStep >= session.TotalSteps)
-                    {
-                        // Boss cleared -> finish Maze run cleanly!
-                        session.Active = false;
-                        session.Phase = 1;
-                        session.RelicChoices.Clear();
-                        justFinished = true;
-                        saveStore.UpdateProfile(p =>
-                        {
-                            p.Currency.Money += 5000;
-                            p.User.RankPoint += 250;
-                            return true;
-                        });
-                    }
-                    else
-                    {
-                        // After battle finishes -> offer Relic Selection (Phase=4)
-                        session.RelicChoices = saveStore.PickMazeRelics(3).ToList();
-                        session.Phase = 4;
-                    }
+                    // After battle finishes -> offer Relic Selection (Phase=4)
+                    session.RelicChoices = saveStore.PickMazeRelics(3).ToList();
+                    session.Phase = 4;
                 }
                 else
                 {
@@ -465,6 +448,8 @@ public static class BattleMazeAndArenaEndpoints
     {
         int phase = session.Active ? session.Phase : 1; // 1=NoActiveMaze, 2=RouteSelection, 3=Battle, 4=RelicSelection
         int battleRouteType = session.CurrentStep >= session.TotalSteps ? 3 : 1;
+        string battleAsset = battleRouteType == 3 ? "boss" : "battle";
+        string restAsset = "rest";
         string bgAsset = session.MazeId == 1L ? "60020" : saveStore.GetMazeBackgroundAssetId(session.MazeId);
         List<CharacterRecord> partyChars = ResolveMazePartyCharacters(profile, session.PartyId);
 
@@ -491,7 +476,28 @@ public static class BattleMazeAndArenaEndpoints
                         .ToArray(),
                 },
             },
-            2 => BuildRouteSelectionPhaseData(session),
+            2 => new object?[]
+            {
+                2, // RouteSelectionPhaseData: [Options, Steps]
+                new object?[]
+                {
+                    new object?[]
+                    {
+                        new object?[] { 1, battleRouteType, battleAsset, battleRouteType == 3 ? "Boss Battle" : "Battle", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() },
+                        new object?[] { 2, 7, restAsset, "Rest", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() },
+                    },
+                    new object?[]
+                    {
+                        new object?[]
+                        {
+                            new object?[]
+                            {
+                                new object?[] { battleRouteType, battleAsset, battleRouteType == 3 ? "Boss Battle" : "Battle", true },
+                            },
+                        },
+                    },
+                },
+            },
             _ => new object?[]
             {
                 1, // NoActiveMazePhaseData
@@ -572,59 +578,6 @@ public static class BattleMazeAndArenaEndpoints
         }
 
         return result.Take(5).ToList();
-    }
-
-    private static object?[] BuildRouteSelectionPhaseData(ActiveMazeSession session)
-    {
-        bool isBossStep = session.CurrentStep >= session.TotalSteps;
-        var options = new List<object?>();
-        if (isBossStep)
-        {
-            options.Add(new object?[] { 1, 3, "boss", "Boss Battle", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() });
-        }
-        else if (session.CurrentStep == 3)
-        {
-            options.Add(new object?[] { 1, 2, "battle", "Elite Battle", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() });
-            options.Add(new object?[] { 2, 7, "rest", "Rest", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() });
-        }
-        else
-        {
-            options.Add(new object?[] { 1, 1, "battle", $"Battle (Step {session.CurrentStep})", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() });
-            options.Add(new object?[] { 2, 7, "rest", "Rest", Array.Empty<object?>(), null, Array.Empty<object?>(), Array.Empty<long>() });
-        }
-
-        var steps = new List<object?>();
-        for (int s = session.CurrentStep; s <= session.TotalSteps; s++)
-        {
-            bool boss = s >= session.TotalSteps;
-            bool elite = s == 3;
-            int rt = boss ? 3 : (elite ? 2 : 1);
-            string asset = boss ? "boss" : "battle";
-            string label = boss ? "Boss Battle" : (elite ? "Elite Battle" : $"Battle {s}");
-            if (boss)
-            {
-                steps.Add(new object?[]
-                {
-                    new object?[]
-                    {
-                        new object?[] { rt, asset, label, s == session.CurrentStep },
-                    },
-                });
-            }
-            else
-            {
-                steps.Add(new object?[]
-                {
-                    new object?[]
-                    {
-                        new object?[] { rt, asset, label, s == session.CurrentStep },
-                        new object?[] { 7, "rest", "Rest", false },
-                    },
-                });
-            }
-        }
-
-        return new object?[] { 2, new object?[] { options.ToArray(), steps.ToArray() } };
     }
 
     private static object?[] BuildMazeBattleEvents(

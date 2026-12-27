@@ -118,23 +118,17 @@ public class BattleMazeAndArenaEndpointTests : IDisposable
         Assert.Equal(14, idleEnv.Result!.Length);
         Assert.Equal(1, Convert.ToInt32(idleEnv.Result[1]));
 
-        // 2. Start maze -> opens directly in Battle (Phase=3)
+        // 2. Start maze -> RouteSelection (Phase=2)
         HttpResponseMessage startResp = await PostMsgPackAsync(client, "/api/maze/1/start", new object?[] { partyId, 1 });
         startResp.EnsureSuccessStatusCode();
         var startEnv = ApiEnvelope.Decode<object?[]>(await startResp.Content.ReadAsByteArrayAsync());
         Assert.Equal(14, startEnv.Result!.Length);
-        Assert.Equal(3, Convert.ToInt32(startEnv.Result[1]));
+        Assert.Equal(2, Convert.ToInt32(startEnv.Result[1]));
 
-        // 3. GoNext (union 1) after Battle -> RelicSelection (Phase=4), then SelectOption -> RouteSelection (Phase=2, step=2)
-        HttpResponseMessage relicResp = await PostMsgPackAsync(client, "/api/maze/1/command", new object?[] { new object?[] { 1 } });
-        relicResp.EnsureSuccessStatusCode();
-        var relicEnv = ApiEnvelope.Decode<object?[]>(await relicResp.Content.ReadAsByteArrayAsync());
-        Assert.Equal(4, Convert.ToInt32(relicEnv.Result![1]));
-
-        HttpResponseMessage nextResp = await PostMsgPackAsync(client, "/api/maze/1/command", new object?[] { new object?[] { 0, new object?[] { 1 } } });
+        // 3. Command GoNext (union 1) -> advances step; Cancel (union 6) -> NoActiveMaze (Phase=1)
+        HttpResponseMessage nextResp = await PostMsgPackAsync(client, "/api/maze/1/command", new object?[] { new object?[] { 1 } });
         nextResp.EnsureSuccessStatusCode();
         var nextEnv = ApiEnvelope.Decode<object?[]>(await nextResp.Content.ReadAsByteArrayAsync());
-        Assert.Equal(2, Convert.ToInt32(nextEnv.Result![1]));
         var progress = Assert.IsType<object?[]>(nextEnv.Result![11]);
         Assert.Equal(2, Convert.ToInt32(progress[0]));
 
