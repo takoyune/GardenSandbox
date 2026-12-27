@@ -140,6 +140,36 @@ if (!AppDomain.CurrentDomain.FriendlyName.Contains("testhost", StringComparison.
                 update.CurrentVersion);
         }
     });
+
+    string? communityScenesBase = app.Configuration["PrivateServer:CommunityScenesBaseUrl"];
+    if (!string.IsNullOrWhiteSpace(communityScenesBase) &&
+        !string.Equals(app.Configuration["PrivateServer:VerifyScenesWithGitHub"], "false", StringComparison.OrdinalIgnoreCase))
+    {
+        string scenesDir = Path.Combine(Path.GetFullPath(cacheRoot), "episode_scenes");
+        string manifestUrl = SceneIntegritySync.DeriveManifestUrl(communityScenesBase);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                HttpClient cdnClient = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient("CdnUpstream");
+                SceneIntegritySync.SyncReport report = await SceneIntegritySync.VerifyAndRepairAsync(
+                    scenesDir,
+                    manifestUrl,
+                    communityScenesBase,
+                    cdnClient);
+                if (report.Replaced > 0 || report.Failed > 0)
+                {
+                    app.Logger.LogInformation(
+                        "[SceneIntegrity] Checked={Checked} Replaced={Replaced} Failed={Failed} SkippedLocal={Skipped}",
+                        report.Checked, report.Replaced, report.Failed, report.SkippedMissing);
+                }
+            }
+            catch (Exception ex)
+            {
+                app.Logger.LogWarning("[SceneIntegrity] Verification skipped: {Message}", ex.Message);
+            }
+        });
+    }
 }
 
 app.Run();
