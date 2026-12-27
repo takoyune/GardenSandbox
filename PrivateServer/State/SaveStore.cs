@@ -1414,9 +1414,6 @@ public sealed class SaveStore
     public MasterBattleCatalog.CharStatRow? GetCharacterBattleStats(long charMasterId) =>
         _battleCatalog.GetCharacterStats(charMasterId);
 
-    public IReadOnlyList<BattleUnitSpec> PickMazeEnemies(int floorLevel, bool isBoss, int seed) =>
-        _battleCatalog.PickMazeEnemies(floorLevel, isBoss, seed);
-
     public (long LocationMasterId, int MaxSequence)? AdvanceLocationForEpisode(long episodeId, long? locationId = null)
     {
         var node = _battleCatalog.GetLocationNodeForEpisode(episodeId, locationId);
