@@ -155,6 +155,59 @@ public sealed class MasterBattleCatalog
         return (node.LocationMasterId, node.Sequence);
     }
 
+    public IReadOnlyList<BattleUnitSpec> PickMazeEnemies(int floorLevel, bool isBoss, int seed)
+    {
+        if (_enemies.Count == 0)
+        {
+            return Array.Empty<BattleUnitSpec>();
+        }
+
+        var rng = new Random(seed);
+        List<EnemyRow> pool = _enemies.Values
+            .Where(e => !string.IsNullOrWhiteSpace(e.AssetId) && e.AssetId.StartsWith("e", StringComparison.OrdinalIgnoreCase))
+            .Where(e => isBoss ? e.Rarity >= 4 : e.Rarity <= 3)
+            .ToList();
+        if (pool.Count == 0)
+        {
+            pool = _enemies.Values.ToList();
+        }
+
+        int count = isBoss ? 3 : 5;
+        int lv = Math.Max(1, floorLevel);
+        var result = new List<BattleUnitSpec>(count);
+        for (int i = 0; i < count; i++)
+        {
+            EnemyRow e = pool[rng.Next(pool.Count)];
+            long hp = Math.Max(300L, e.BaseHp + e.HpGrowth * (lv - 1));
+            long atk = Math.Max(40L, e.BaseAtk + e.AtkGrowth * (lv - 1));
+            long def = Math.Max(10L, e.BaseDef + e.DefGrowth * (lv - 1));
+            long spd = Math.Max(100L, e.BaseSpd + e.SpdGrowth * (lv - 1));
+            result.Add(new BattleUnitSpec(
+                MasterId: e.EnemyMasterId,
+                DataId: e.EnemyMasterId,
+                Name: e.Name,
+                BaseName: e.Name,
+                AssetId: e.AssetId,
+                ModelAssetId: e.ModelAssetId,
+                Team: 2,
+                Position: i + 1,
+                Level: lv,
+                Rarity: isBoss && i == 0 ? Math.Max(4, e.Rarity) : e.Rarity,
+                Attribute: e.Attribute,
+                RoleType: e.RoleType,
+                CombatPower: Math.Max(1000, e.CombatPower),
+                MaxHp: hp,
+                Atk: atk,
+                Def: def,
+                Spd: spd,
+                CritRate: e.CritRate > 0f ? e.CritRate : 0.12f,
+                ConfigurationJson: e.ConfigurationJson,
+                Type: 2));
+        }
+
+        return result;
+    }
+
     public BattleStageSpec? GetStage(long questId)
     {
         if (!_quests.TryGetValue(questId, out QuestRow? quest) ||
