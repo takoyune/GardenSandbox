@@ -38,7 +38,8 @@ public sealed record BattleStageSpec(
     IReadOnlyList<BattleUnitSpec> Enemies,
     long LocationMasterId = 0L,
     int Sequence = 0,
-    string BgmAssetId = "15");
+    string BgmAssetId = "15",
+    long ChapterMasterId = 0L);
 
 /// <summary>
 /// Indexes Mtag 53 (CharacterMaster), 71 (QuestMaster), 77 (EnemyMaster), and 79 (EnemyPartyMaster)
@@ -84,7 +85,7 @@ public sealed class MasterBattleCatalog
 
     private sealed record QuestRow(long QuestId, string Name, long EnemyPartyId);
 
-    private sealed record LocationNodeRow(long LocationMasterId, int Sequence, string BgmAssetId);
+    private sealed record LocationNodeRow(long LocationMasterId, int Sequence, string BgmAssetId, long ChapterMasterId);
 
     private sealed record EnemyPartyRow(long PartyId, int Power, List<(long EnemyId, int Level)> Slots);
 
@@ -186,7 +187,8 @@ public sealed class MasterBattleCatalog
                 enemies,
                 node?.LocationMasterId ?? 0L,
                 node?.Sequence ?? 0,
-                string.IsNullOrWhiteSpace(node?.BgmAssetId) ? "15" : node!.BgmAssetId);
+                string.IsNullOrWhiteSpace(node?.BgmAssetId) ? "15" : node!.BgmAssetId,
+                node?.ChapterMasterId ?? 0L);
     }
 
     private void IndexCharRow(object?[] row)
@@ -225,12 +227,13 @@ public sealed class MasterBattleCatalog
         if (row.Length < 10) return;
         long? locationId = MsgPackResults.ToNullableLong(row[1]);
         int? sequence = MsgPackResults.ToNullableInt(row[3]);
+        long? chapterId = MsgPackResults.ToNullableLong(row[8]);
         long? questId = MsgPackResults.ToNullableLong(row[9]);
         if (locationId is null || sequence is null || questId is null || questId.Value <= 0) return;
         string bgm = row.Length > 24 && !string.IsNullOrWhiteSpace(row[24]?.ToString())
             ? row[24]!.ToString()!
             : "15";
-        _nodeByQuestId[questId.Value] = new LocationNodeRow(locationId.Value, sequence.Value, bgm);
+        _nodeByQuestId[questId.Value] = new LocationNodeRow(locationId.Value, sequence.Value, bgm, chapterId ?? 0L);
     }
 
     private void IndexEnemyRow(object?[] row)
