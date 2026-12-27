@@ -19,3 +19,4 @@ master_data.bin
 scenes_to_upload/
 .mlgg_session.json
 .env
+.worktrees/
