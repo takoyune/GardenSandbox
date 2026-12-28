@@ -2,7 +2,7 @@
 
 ![Release](https://img.shields.io/badge/release-v1.2.2-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.81-green)
-![Scenes](https://img.shields.io/badge/scenes-1%2C185%20%2F%201%2C307-orange)
+![Scenes](https://img.shields.io/badge/scenes-1%2C189%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 
 **Bahasa:** [English](README.md) | **Bahasa Indonesia**
@@ -50,7 +50,7 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 |---|---|---|
 | Karakter, Memory, Commander Rank | Berfungsi | Dibuat lokal di `private_save.json`. |
 | Main / Event / Character Episodes | Berfungsi | Script `.bin` lokal atau on-demand dengan proxy aset/suara/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.185 / 1.307** scene valid tersedia (**122** kurang: 12 `20*` terhapus di CDN, 28 `40*`, 82 `50*`). |
+| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.189 / 1.307** scene valid tersedia (**118** kurang: 12 `20*` terhapus di CDN, 28 `40*`, 78 `50*`). |
 | Battle & Progresi Main Quest | Berfungsi (v1.2.0) | Musuh asli `master_data.bin`, replay `IBattleEngineEvent[]` `1.0.81`, party tersimpan, backdrop `BFA/*`, progresi battle + story. Simulasi turn/serangan dasar (belum paritas penuh pasif/aura). |
 | Pilihan Cerita & Rute Chapter A/B | Berfungsi | Dikelola lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Edit Party, Upgrade, Affection, Maze | Sebagian / Eksperimental | Edit party sudah tersimpan dengan benar di `v1.2.0`; Maze & paritas penuh masih dikembangkan. |
