@@ -205,8 +205,10 @@ public sealed class SaveStore
     private void AppendCharacterAndStoryObjects(List<object?[]> objects, DateTimeOffset nowUtc)
     {
         var defaultCostumeByBase = new Dictionary<long, long>();
+        var emittedCharMasterIds = new HashSet<long>();
         foreach (CharacterRecord ch in _profile.Characters)
         {
+            emittedCharMasterIds.Add(ch.CharacterMasterId);
             objects.Add(ToTaggedCharacter(ch));
             if (ch.CharacterBaseId > 0 && !defaultCostumeByBase.ContainsKey(ch.CharacterBaseId))
             {
@@ -279,12 +281,25 @@ public sealed class SaveStore
             AddTagged(objects, 75, loc.LocationMasterId, loc.LocationMasterId, loc.MaxSequence, loc.MaxSequence, nowUtc, 0);
         }
 
+        var emittedMemIds = new HashSet<long>();
         foreach (long memId in _profile.UnlockedMemoryIds)
         {
-            // Memory (tag 38): [Id, MMemoryId, ReceivedAt]
-            DateTimeOffset receivedAt = EpisodeAvailability.GetMemoryReceivedAt(memId, nowUtc);
-            AddTagged(objects, 38, memId, memId, receivedAt);
+            if (emittedMemIds.Add(memId))
+            {
+                // Memory (tag 38): [Id, MMemoryId, ReceivedAt]
+                DateTimeOffset receivedAt = EpisodeAvailability.GetMemoryReceivedAt(memId, nowUtc);
+                AddTagged(objects, 38, memId, memId, receivedAt);
+            }
         }
+
+        JpCollabOverlay.AppendSyntheticUserObjects(
+            _profile.EnableJpCollabPreview,
+            objects,
+            emittedCharMasterIds,
+            emittedBases,
+            emittedMemIds,
+            CharacterBaseObjectTag,
+            nowUtc);
     }
 
     private void AppendPartyObjects(List<object?[]> objects)
@@ -1650,5 +1665,23 @@ public sealed class SaveStore
     {
         string json = JsonSerializer.Serialize(_profile, JsonOptions);
         IoHelpers.WriteTextAtomic(_savePath, json);
+    }
+
+    public bool IsJpCollabPreviewEnabled()
+    {
+        lock (_sync)
+        {
+            return _profile.EnableJpCollabPreview;
+        }
+    }
+
+    public bool SetJpCollabPreviewEnabled(bool enabled)
+    {
+        lock (_sync)
+        {
+            _profile.EnableJpCollabPreview = enabled;
+            SaveToDiskLocked();
+            return _profile.EnableJpCollabPreview;
+        }
     }
 }
