@@ -16,6 +16,7 @@ public static class CdnProxyEndpoints
             IConfiguration config,
             IHttpClientFactory httpClientFactory,
             ILoggerFactory loggerFactory,
+            SaveStore saveStore,
             HttpResponse resp,
             CancellationToken ct) =>
         {
@@ -36,17 +37,20 @@ public static class CdnProxyEndpoints
                             config["PrivateServer:CommunityScenesBaseUrl"],
                             httpClientFactory,
                             ct);
+                    bool enableJpCollab = saveStore.IsJpCollabPreviewEnabled();
                     byte[] annotated = PrivateServer.State.EpisodeAvailability.AnnotateMasterDataBytes(
                         bytes,
                         localIds,
                         ghIds,
-                        missingIds);
+                        missingIds,
+                        enableJpCollab);
                     loggerFactory.CreateLogger("PrivateServer.EpisodeAvailability")
                         .LogInformation(
-                            "master_data.bin annotate: local={Local} gh={Gh} missing={Missing} inLen={InLen} outLen={OutLen}",
+                            "master_data.bin annotate: local={Local} gh={Gh} missing={Missing} jpCollab={JpCollab} inLen={InLen} outLen={OutLen}",
                             localIds.Count,
                             ghIds?.Count ?? -1,
                             missingIds?.Count ?? -1,
+                            enableJpCollab,
                             bytes.Length,
                             annotated.Length);
                     bytes = annotated;

@@ -293,7 +293,8 @@ public static partial class EpisodeAvailability
         byte[] rawMasterBytes,
         IReadOnlySet<long> localSceneIds,
         IReadOnlySet<long>? gitHubSceneIds,
-        IReadOnlySet<long>? missingFromGitHubIds)
+        IReadOnlySet<long>? missingFromGitHubIds,
+        bool enableJpCollabPreview = false)
     {
         MasterDataPackage pkg = ApiEnvelope.DecodeMasterData(rawMasterBytes);
         IReadOnlyList<object?> objects = pkg.Objects;
@@ -318,7 +319,9 @@ public static partial class EpisodeAvailability
             }
         }
 
-        bool changed = false;
+        var objectList = objects is List<object?> existingList ? existingList : new List<object?>(objects);
+        bool changed = JpCollabOverlay.Apply(objectList, scenesByEpisode.ContainsKey, enableJpCollabPreview);
+        objects = objectList;
         var memoryStatus = new Dictionary<long, EpisodeBinStatus>();
         foreach (object? entry in objects)
         {
