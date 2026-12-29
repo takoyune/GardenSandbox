@@ -109,9 +109,49 @@ public static class UnlockAllBuilder
         }
         PopulateBaseAndSpot(profile, collector);
         PopulateTalks(profile, masterObjects);
+        PopulateSnsTimelines(profile, masterObjects);
     }
 
+    public const int MasterSnsPostTag = 90;
+    public const int MasterSnsTimelineTag = 91;
     public const int MasterTalkTag = 94;
+
+    private static void PopulateSnsTimelines(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    {
+        var maxSeqByTimeline = new Dictionary<long, int>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSnsPostTag &&
+                row is not null &&
+                TryReadLong(row, 1, "SnsTimelineMasterId", out long tlId) &&
+                tlId > 0)
+            {
+                int seq = TryReadInt(row, 6, "Sequence", out int s) && s > 0 ? s : 1;
+                if (!maxSeqByTimeline.TryGetValue(tlId, out int cur) || seq > cur)
+                {
+                    maxSeqByTimeline[tlId] = seq;
+                }
+            }
+        }
+
+        var existingIds = new HashSet<long>(profile.SnsTimelines.Select(t => t.SnsTimelineMasterId));
+        var seen = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSnsTimelineTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long tlId) &&
+                tlId > 0 &&
+                seen.Add(tlId) &&
+                existingIds.Add(tlId))
+            {
+                int maxSeq = maxSeqByTimeline.TryGetValue(tlId, out int ms) ? ms : 1;
+                profile.SnsTimelines.Add(new SnsTimelineRecord(tlId, tlId, Sequence: maxSeq, IsFinished: true));
+            }
+        }
+    }
 
     public static HashSet<long> CollectValidTalkIds(IReadOnlyList<object?> masterObjects)
     {

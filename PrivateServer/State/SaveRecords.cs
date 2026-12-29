@@ -554,6 +554,12 @@ public sealed record TalkRecord(
     long TalkMasterId,
     bool IsFinish = false);
 
+public sealed record SnsTimelineRecord(
+    long Id,
+    long SnsTimelineMasterId,
+    int Sequence = 1,
+    bool IsFinished = true);
+
 public sealed class SaveProfile
 {
     public UserProfile User { get; set; } = new();
@@ -617,6 +623,7 @@ public sealed class SaveProfile
     public UserThumbnailRecord? UserThumbnail { get; set; }
     public List<CharacterBaseRecord> CharacterBases { get; set; } = new();
     public List<TalkRecord> Talks { get; set; } = new();
+    public List<SnsTimelineRecord> SnsTimelines { get; set; } = new();
     public string? MasterDataVersion { get; set; }
 
     public static SaveProfile CreateSyntheticDefault() => new()
@@ -688,6 +695,7 @@ public sealed class SaveProfile
         UserThumbnail = UserThumbnail,
         CharacterBases = new List<CharacterBaseRecord>(CharacterBases),
         Talks = new List<TalkRecord>(Talks),
+        SnsTimelines = new List<SnsTimelineRecord>(SnsTimelines),
         MasterDataVersion = MasterDataVersion,
     };
 }
