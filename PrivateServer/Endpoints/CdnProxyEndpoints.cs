@@ -133,6 +133,15 @@ public static class CdnProxyEndpoints
                 }
             }
 
+            if (TryFindSiblingBundleCache(fullCacheRoot, normalizedUrlPath, out string siblingPath))
+            {
+                byte[] siblingBytes = await File.ReadAllBytesAsync(siblingPath, ct);
+                if (IsValidBundleOrAsset(siblingBytes, normalizedUrlPath))
+                {
+                    return CdnBytesResult(resp, siblingBytes, normalizedUrlPath);
+                }
+            }
+
             string upstreamUrl = $"https://yeuv.rwmoju.com/{normalizedUrlPath}{req.QueryString}";
             HttpClient client = httpClientFactory.CreateClient("CdnUpstream");
             HttpResponseMessage upstreamResp;
@@ -267,5 +276,68 @@ public static class CdnProxyEndpoints
         localPath = combined;
         normalizedUrlPath = string.Join('/', segments);
         return true;
+    }
+
+    private static bool TryFindSiblingBundleCache(
+        string fullCacheRoot,
+        string normalizedUrlPath,
+        out string siblingPath)
+    {
+        siblingPath = string.Empty;
+        if (!normalizedUrlPath.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string[] segments = normalizedUrlPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // Expected shape: production-public/<version-prefix>/BundleAssets/.../<hash>.bundle
+        if (segments.Length < 4 || !string.Equals(segments[0], "production-public", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string requestedPrefix = segments[1];
+        string prodPublicDir = Path.GetFullPath(Path.Combine(fullCacheRoot, segments[0]));
+        if (!Directory.Exists(prodPublicDir))
+        {
+            return false;
+        }
+
+        string[] relativeSubPath = segments.Skip(2).ToArray();
+        string prodPrefix = prodPublicDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
+        IEnumerable<string> siblingDirs;
+        try
+        {
+            siblingDirs = Directory.EnumerateDirectories(prodPublicDir)
+                .OrderByDescending(Directory.GetLastWriteTimeUtc);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        foreach (string dir in siblingDirs)
+        {
+            string dirName = Path.GetFileName(dir);
+            if (string.Equals(dirName, requestedPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string candidate = Path.GetFullPath(Path.Combine(new[] { dir }.Concat(relativeSubPath).ToArray()));
+            if (candidate.StartsWith(prodPrefix, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate))
+            {
+                siblingPath = candidate;
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -609,6 +609,49 @@ public class SaveStoreTests : IDisposable
         Assert.Empty(freshProfile.SpotMeetingCharacterMasterIds);
     }
 
+    [Fact]
+    public void UnlockAllBuilderAndSaveStore_SkipAndPruneCharactersMissingMasterSkills()
+    {
+        string savePath = Path.Combine(_tempDir, "missing_skill_save.json");
+        string masterPath = Path.Combine(_tempDir, "missing_skill_master.bin");
+
+        var masterRows = new List<object?[]>
+        {
+            new object?[] { 41, new object?[] { 100L, "Meru Momozono" } },
+            new object?[] { 41, new object?[] { 165L, "Claudia Wagner" } },
+            new object?[] { 53, new object?[] { 100201L, 100L, true, "Clumsy Future Ace", 1, 3, 1, 1 } },
+            new object?[] { 53, new object?[] { 165301L, 165L, true, "Bridge of Harmony", 1, 3, 1, 1 } },
+            new object?[] { 56, new object?[] { 1002011L, 100201L } },
+        };
+        WriteMasterFile(masterPath, masterRows, "1.0.82-test");
+
+        // Seed an existing save that contains a previously fabricated fallback skill (1653011).
+        var preExisting = SaveProfile.CreateSyntheticDefault();
+        preExisting.MasterDataVersion = "1.0.82-test";
+        preExisting.Characters.Add(new CharacterRecord(100201L, 100201L, 100L, 3, 100));
+        preExisting.Characters.Add(new CharacterRecord(165301L, 165301L, 165L, 3, 100));
+        preExisting.CharacterSkills.Add(new CharacterSkillRecord(100001L, 100201L, 1002011L, 5));
+        preExisting.CharacterSkills.Add(new CharacterSkillRecord(100469L, 165301L, 1653011L, 5));
+        File.WriteAllText(savePath, JsonSerializer.Serialize(preExisting));
+
+        var store = new SaveStore(savePath, masterPath);
+        SaveProfile loaded = store.GetProfile();
+        Assert.DoesNotContain(loaded.CharacterSkills, s => s.CharacterSkillMasterId == 1653011L);
+        Assert.Contains(loaded.CharacterSkills, s => s.CharacterSkillMasterId == 1002011L);
+
+        List<object?[]> emittedSkills = store.GetUserDataObjects()
+            .Where(o => Convert.ToInt32(o[0]) == 55)
+            .ToList();
+        Assert.Single(emittedSkills);
+        Assert.Equal(1002011L, Convert.ToInt64(((object?[])emittedSkills[0][1]!)[2]));
+
+        // Fresh UnlockAllBuilder hydration also must not fabricate 1653011.
+        var fresh = SaveProfile.CreateSyntheticDefault();
+        UnlockAllBuilder.PopulateFromObjects(fresh, masterRows);
+        Assert.DoesNotContain(fresh.CharacterSkills, s => s.CharacterSkillMasterId == 1653011L);
+        Assert.Single(fresh.CharacterSkills, s => s.CharacterSkillMasterId == 1002011L);
+    }
+
     private static void WriteMasterFile(string masterPath, List<object?[]> masterRows, string version)
     {
         var package = new object[] { masterRows, version };

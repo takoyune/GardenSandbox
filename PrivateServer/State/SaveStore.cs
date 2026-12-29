@@ -57,6 +57,7 @@ public sealed class SaveStore
     private readonly List<(long RouteAChapterId, long RouteBChapterId, string ChapterLabel, string RouteATitle, string RouteARouteName, string RouteBTitle, string RouteBRouteName)> _routePairs = new();
     private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
     private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
+    private HashSet<long> _validCharacterSkillMasterIds = new();
     private HashSet<long> _validTalkMasterIds = new();
     private HashSet<long> _validSnsTimelineMasterIds = new();
     private SaveProfile _profile;
@@ -259,6 +260,11 @@ public sealed class SaveStore
 
         foreach (CharacterSkillRecord sk in _profile.CharacterSkills)
         {
+            if (_validCharacterSkillMasterIds.Count > 0 && !_validCharacterSkillMasterIds.Contains(sk.CharacterSkillMasterId))
+            {
+                continue;
+            }
+
             // CharacterSkill (tag 55): [Id, CharacterMasterId, CharacterSkillMasterId, Level]
             AddTagged(objects, 55, sk.Id, sk.CharacterMasterId, sk.CharacterSkillMasterId, sk.Level);
         }
@@ -861,6 +867,7 @@ public sealed class SaveStore
                 masterPkg = ApiEnvelope.DecodeMasterDataFile(masterDataPath);
                 IndexGachaMasterLookupLocked(masterPkg.Objects);
                 _battleCatalog = MasterBattleCatalog.FromObjects(masterPkg.Objects);
+                _validCharacterSkillMasterIds = UnlockAllBuilder.CollectValidCharacterSkillIds(masterPkg.Objects);
                 _validTalkMasterIds = UnlockAllBuilder.CollectValidTalkIds(masterPkg.Objects);
                 _validSnsTimelineMasterIds = UnlockAllBuilder.CollectValidSnsTimelineIds(masterPkg.Objects);
             }
@@ -884,6 +891,12 @@ public sealed class SaveStore
                 else if (NeedsFallbackHydration(loaded))
                 {
                     UnlockAllBuilder.PopulateFromObjects(loaded, Array.Empty<object?>());
+                    modified = true;
+                }
+
+                if (_validCharacterSkillMasterIds.Count > 0 &&
+                    loaded.CharacterSkills.RemoveAll(s => !_validCharacterSkillMasterIds.Contains(s.CharacterSkillMasterId)) > 0)
+                {
                     modified = true;
                 }
 

@@ -29,6 +29,9 @@ internal static class TestHelpers
             new object?[] { 53, new object?[] { 100301L, 100L, true, "SSR Meru", 1, 3, 1, 1 } },
             new object?[] { 53, new object?[] { 101301L, 101L, true, "SSR Smart", 1, 3, 2, 2 } },
             new object?[] { 53, new object?[] { 125101L, 125L, true, "R Unit", 1, 1, 1, 1 } },
+            new object?[] { 56, new object?[] { 1003011L, 100301L } },
+            new object?[] { 56, new object?[] { 1013011L, 101301L } },
+            new object?[] { 56, new object?[] { 1251011L, 125101L } },
             new object?[] { 121, new object?[] { 1L, 1, "Standard Recruit", "", null, null, 7000, "1_005", "1_005", 1004, null, 2, false, null, 1L, 65531 } },
             new object?[] { 122, new object?[] { 15L, 1L, null, 1, 1, 1 } },
         };

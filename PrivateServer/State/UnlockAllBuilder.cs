@@ -210,6 +210,24 @@ public static class UnlockAllBuilder
         }
     }
 
+    public static HashSet<long> CollectValidCharacterSkillIds(IReadOnlyList<object?> masterObjects)
+    {
+        var validSkillIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterCharacterSkillTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long skillMasterId) &&
+                skillMasterId > 0)
+            {
+                validSkillIds.Add(skillMasterId);
+            }
+        }
+
+        return validSkillIds;
+    }
+
     public static HashSet<long> CollectValidTalkIds(IReadOnlyList<object?> masterObjects)
     {
         var validCharMasterIds = new HashSet<long>();
@@ -606,6 +624,12 @@ public static class UnlockAllBuilder
             .GroupBy(s => s.CharMasterId)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Id).Distinct().ToList());
 
+        var validSkillIds = new HashSet<long>(masterSkills.Select(s => s.Id));
+        if (validSkillIds.Count > 0)
+        {
+            profile.CharacterSkills.RemoveAll(s => !validSkillIds.Contains(s.CharacterSkillMasterId));
+        }
+
         var existingSkills = new HashSet<(long CharMasterId, long SkillMasterId)>(
             profile.CharacterSkills.Select(s => (s.CharacterMasterId, s.CharacterSkillMasterId)));
         long nextSkillId = profile.CharacterSkills.Count > 0
@@ -628,14 +652,6 @@ public static class UnlockAllBuilder
                     {
                         profile.CharacterSkills.Add(new CharacterSkillRecord(nextSkillId++, ch.CharacterMasterId, skillMasterId, 5));
                     }
-                }
-            }
-            else if (!profile.CharacterSkills.Any(s => s.CharacterMasterId == ch.CharacterMasterId))
-            {
-                long fallbackSkillId = ch.CharacterMasterId * 10L + 1L;
-                if (existingSkills.Add((ch.CharacterMasterId, fallbackSkillId)))
-                {
-                    profile.CharacterSkills.Add(new CharacterSkillRecord(nextSkillId++, ch.CharacterMasterId, fallbackSkillId, 5));
                 }
             }
 
