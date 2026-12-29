@@ -69,6 +69,7 @@ public class JpCollabOverlayTests
             new HashSet<long>(),
             55,
             DateTimeOffset.UtcNow);
-        Assert.Equal(4, objects.Count); // 1 char + 1 charBase + 2 memories
+        Assert.Equal(33, objects.Count); // 9 chars + 9 charBases + 15 memories
+        Assert.Equal(110, JpCollabOverlay.TotalOverlayRowCount);
     }
 }
