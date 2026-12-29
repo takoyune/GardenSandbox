@@ -1,7 +1,7 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.2.3-blue)
-![Game Client](https://img.shields.io/badge/client-1.0.81-green)
+![Release](https://img.shields.io/badge/release-v1.3.0-blue)
+![Game Client](https://img.shields.io/badge/client-1.0.82-green)
 ![Scenes](https://img.shields.io/badge/scenes-1%2C189%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 
@@ -18,7 +18,8 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 - **Save Sandbox Offline** — Karakter, memory, outfit, episode, dan Commander Rank tersedia secara lokal di `private_save.json`.
 - **Sync `.bin` Dua Sumber** — Mengekstrak script yang sudah pernah dibaca dari cache BestHTTP PC saat startup (sekaligus memperbarui `master_data.bin` jika ada versi lebih baru di cache), dan mengunduh scene yang kurang secara on-demand dari **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
 - **Label Status Episode** — Judul episode `40*` dan `50*` diberi awalan `[Local]`, `[GitHub]`, atau `[Missing]`.
-- **Pengelola Pilihan Cerita & Main Quest (`Manage_Choices.bat`)** — UI web lokal di `http://127.0.0.1:5055/sandbox/choices-ui` dengan dua tab: **Story Choices** (tombol manual Route A/B per chapter, pilihan dialog berurutan, `[RouteSwap]`) dan **Main Quest** (reset Main Quest ke stage `0`, lewati stage berikutnya `+1`, atau tandai semua battle selesai tanpa menghapus karakter, memory, atau episode).
+- **Pengelola Pilihan Cerita, Main Quest & JP Preview (`Manage_Choices.bat`)** — UI web lokal di `http://127.0.0.1:5055/sandbox/choices-ui` dengan tiga tab: **Story Choices** (tombol manual Route A/B per chapter, pilihan dialog berurutan, `[RouteSwap]`), **Main Quest** (reset Main Quest ke stage `0`, lewati stage berikutnya `+1`, atau tandai semua battle selesai tanpa menghapus karakter, memory, atau episode), dan **JP Preview** (toggle opsional, **OFF** secara default, untuk menampilkan 9 karakter collab JP, 6 Memory Story collab, dan 12 episode Event Story secara in-memory tanpa bentrok dengan update EN resmi).
+- **Smart Device — TALK & Tweety** — Mengisi panggilan TALK `Mtag 94` (`POST /api/sns/talks/{id}/finish`) dan timeline Tweety `Mtag 91` lengkap dengan penyimpanan pilihan balasan.
 - **Battle Main Quest Offline** — Simulator turn-based deterministik `BattleSimulator` untuk pertarungan 3D nyata (`POST /api/battle/start`) memakai musuh & stat asli dari `master_data.bin`, backdrop `BFA/*` berbeda per chapter/mode, sinkronisasi party pilihanmu, serta progresi otomatis untuk node battle (`0-3`, `0-5`, …) maupun story (`0-4`, …).
 - **Dukungan Redirect Regional** — `PrivateServerRedirect` mengarahkan ulang `liminalprotocol.com`, `yeuv.rwmoju.com`, `api-game-eastus2`, `assets-eastus2`, `api-game-eastasia`, `assets-eastasia`, domain polos `api-game` / `assets.muvluv-girls-garden.com`, serta host `api-game-<region>` / `assets-<region>` di masa depan ke `127.0.0.1:5055`.
 - **Cek Update & Updater Bebas Rate Limit** — `Play_GardenSandbox.bat` dan `private_server.exe` mengecek GitHub Releases via redirect langsung (tanpa batas API) dan menawarkan menjalankan `Update_GardenSandbox.bat` tanpa menghapus save, cache, `master_data.bin`, atau `.env`.

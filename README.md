@@ -1,7 +1,7 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.2.3-blue)
-![Game Client](https://img.shields.io/badge/client-1.0.81-green)
+![Release](https://img.shields.io/badge/release-v1.3.0-blue)
+![Game Client](https://img.shields.io/badge/client-1.0.82-green)
 ![Scenes](https://img.shields.io/badge/scenes-1%2C189%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 
@@ -18,7 +18,8 @@ Local offline sandbox server, dual-source `.bin` scene sync, story choice & rout
 - **Offline Sandbox Save** — Characters, memories, outfits, episodes, and Commander Rank are available locally in `private_save.json`.
 - **Dual-Source `.bin` Sync** — Extracts scripts you already read from your PC's BestHTTP cache on startup (and refreshes `master_data.bin` when a newer cached copy exists), and fetches missing scenes on demand from **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**.
 - **Episode Availability Labels** — `40*` and `50*` episode titles are prefixed with `[Local]`, `[GitHub]`, or `[Missing]`.
-- **Story Choices & Main Quest Manager (`Manage_Choices.bat`)** — Local web UI at `http://127.0.0.1:5055/sandbox/choices-ui` with two tabs: **Story Choices** (manual chapter Route A/B switches, individual dialogue choices in chapter order, `[RouteSwap]` scene remapping) and **Main Quest** (reset Main Quest to stage `0`, clear next stage `+1`, or clear all Main Quest battles without losing characters, memories, or episodes).
+- **Story Choices, Main Quest & JP Preview (`Manage_Choices.bat`)** — Local web UI at `http://127.0.0.1:5055/sandbox/choices-ui` with three tabs: **Story Choices** (manual chapter Route A/B switches, individual dialogue choices in chapter order, `[RouteSwap]` scene remapping), **Main Quest** (reset Main Quest to stage `0`, clear next stage `+1`, or clear all Main Quest battles without losing characters, memories, or episodes), and **JP Preview** (opt-in toggle, **OFF** by default, to preview 9 JP-ahead collab characters, 6 collab Memory Stories, and 12 Event Story episodes in memory without conflicting with official EN updates).
+- **Smart Device — TALK & Tweety** — Hydrates valid `Mtag 94` TALK calls (`POST /api/sns/talks/{id}/finish`) and `Mtag 91` Tweety timelines with reply branch persistence.
 - **Offline Main Quest Battles** — Deterministic turn-based `BattleSimulator` driving real 3D fights (`POST /api/battle/start`) with real `master_data.bin` enemies, stats, `BFA/*` battlefield backdrops per chapter/mode, saved party sync, and automatic Main Quest progression across both battle (`0-3`, `0-5`, …) and story (`0-4`, …) nodes.
 - **Regional Redirect Support** — `PrivateServerRedirect` rewrites `liminalprotocol.com`, `yeuv.rwmoju.com`, `api-game-eastus2`, `assets-eastus2`, `api-game-eastasia`, `assets-eastasia`, bare `api-game` / `assets.muvluv-girls-garden.com`, and future `api-game-<region>` / `assets-<region>` hosts to `127.0.0.1:5055`.
 - **Rate-Limit-Free Update Check & Updater** — `Play_GardenSandbox.bat` and `private_server.exe` check GitHub Releases via direct redirect (no API rate limit) and offer to run `Update_GardenSandbox.bat`, which keeps your save, cache, `master_data.bin`, and `.env`.
