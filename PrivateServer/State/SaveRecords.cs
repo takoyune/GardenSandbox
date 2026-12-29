@@ -560,6 +560,11 @@ public sealed record SnsTimelineRecord(
     int Sequence = 1,
     bool IsFinished = true);
 
+public sealed record SnsPostBranchSelectionRecord(
+    long Id,
+    long SnsPostBranchMasterId,
+    long SnsPostBranchSelectionMasterId);
+
 public sealed class SaveProfile
 {
     public UserProfile User { get; set; } = new();
@@ -624,6 +629,7 @@ public sealed class SaveProfile
     public List<CharacterBaseRecord> CharacterBases { get; set; } = new();
     public List<TalkRecord> Talks { get; set; } = new();
     public List<SnsTimelineRecord> SnsTimelines { get; set; } = new();
+    public List<SnsPostBranchSelectionRecord> SnsPostBranchSelections { get; set; } = new();
     public string? MasterDataVersion { get; set; }
 
     public static SaveProfile CreateSyntheticDefault() => new()
@@ -696,6 +702,7 @@ public sealed class SaveProfile
         CharacterBases = new List<CharacterBaseRecord>(CharacterBases),
         Talks = new List<TalkRecord>(Talks),
         SnsTimelines = new List<SnsTimelineRecord>(SnsTimelines),
+        SnsPostBranchSelections = new List<SnsPostBranchSelectionRecord>(SnsPostBranchSelections),
         MasterDataVersion = MasterDataVersion,
     };
 }

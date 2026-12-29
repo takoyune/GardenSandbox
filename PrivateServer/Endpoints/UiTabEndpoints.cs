@@ -381,8 +381,20 @@ public static class UiTabEndpoints
         app.MapPost("/api/sns/posts/reads", () =>
             MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));
 
-        app.MapPost("/api/sns/posts/branches/{mSnsPostBranchId:long}/branchSelection/{mSnsPostBranchSelectionId:long}", () =>
-            MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));
+        app.MapPost("/api/sns/posts/branches/{mSnsPostBranchId:long}/branchSelection/{mSnsPostBranchSelectionId:long}", (long mSnsPostBranchId, long mSnsPostBranchSelectionId, SaveStore saveStore) =>
+        {
+            if (mSnsPostBranchId <= 0 || mSnsPostBranchSelectionId <= 0)
+            {
+                return Results.BadRequest("Invalid branch or selection id.");
+            }
+
+            SnsPostBranchSelectionRecord rec = saveStore.SetSnsBranchSelection(mSnsPostBranchId, mSnsPostBranchSelectionId);
+            object?[] present =
+            {
+                new object?[] { SaveStore.SnsPostBranchSelectionObjectTag, new object?[] { rec.Id, rec.SnsPostBranchMasterId, rec.SnsPostBranchSelectionMasterId } },
+            };
+            return MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true), present: present);
+        });
 
         app.MapPost("/api/sns/companyPosts/{mSnsCompanyPostId:long}/getReward", () =>
             MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));

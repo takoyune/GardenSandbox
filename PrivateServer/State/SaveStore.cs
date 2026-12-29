@@ -60,6 +60,7 @@ public sealed class SaveStore
     private HashSet<long> _validTalkMasterIds = new();
     private SaveProfile _profile;
 
+    public const int SnsPostBranchSelectionObjectTag = 92;
     public const int SnsTimelineObjectTag = 93;
     public const int TalkObjectTag = 96;
 
@@ -580,6 +581,11 @@ public sealed class SaveStore
         foreach (SnsTimelineRecord tl in _profile.SnsTimelines)
         {
             AddTagged(objects, SnsTimelineObjectTag, tl.Id, tl.SnsTimelineMasterId, tl.Sequence, tl.IsFinished); // SnsTimeline
+        }
+
+        foreach (SnsPostBranchSelectionRecord sel in _profile.SnsPostBranchSelections)
+        {
+            AddTagged(objects, SnsPostBranchSelectionObjectTag, sel.Id, sel.SnsPostBranchMasterId, sel.SnsPostBranchSelectionMasterId); // SnsPostBranchSelection
         }
     }
 
@@ -1129,7 +1135,8 @@ public sealed class SaveStore
         p.ShopProducts.Count == 0 ||
         p.Missions.Count == 0 ||
         p.Talks.Count == 0 ||
-        p.SnsTimelines.Count == 0;
+        p.SnsTimelines.Count == 0 ||
+        p.SnsPostBranchSelections.Count == 0;
 
     private static bool NeedsFallbackHydration(SaveProfile p) =>
         p.Parties.Count < UnlockAllBuilder.StandardPartySlots.Length ||
@@ -1564,6 +1571,28 @@ public sealed class SaveStore
         thingId = 10001L;
         thingQuantity = 1;
         return false;
+    }
+
+    public SnsPostBranchSelectionRecord SetSnsBranchSelection(long branchId, long selectionId)
+    {
+        lock (_sync)
+        {
+            int idx = _profile.SnsPostBranchSelections.FindIndex(b => b.SnsPostBranchMasterId == branchId);
+            SnsPostBranchSelectionRecord updated;
+            if (idx >= 0)
+            {
+                updated = _profile.SnsPostBranchSelections[idx] with { SnsPostBranchSelectionMasterId = selectionId };
+                _profile.SnsPostBranchSelections[idx] = updated;
+            }
+            else
+            {
+                updated = new SnsPostBranchSelectionRecord(branchId, branchId, selectionId);
+                _profile.SnsPostBranchSelections.Add(updated);
+            }
+
+            SaveToDiskLocked();
+            return updated;
+        }
     }
 
     public SnsTimelineRecord MarkSnsTimelineRead(long timelineMasterId)
