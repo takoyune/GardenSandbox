@@ -66,10 +66,28 @@ public static class JpCollabOverlay
                     continue;
                 }
 
-                // Only attach EpisodeMaster (tag 8) when its Mtag 13 scene rows exist in EN master_data
-                if (tag == 8 && !hasEpisodeScenes(id))
+                // Skip ChapterMaster (tag 16) whose EventMaster (tag 103) is missing from EN master_data,
+                // otherwise ChapterMaster.get_EventMaster() throws KeyNotFoundException on boot (e.g. 1038/1039).
+                if (tag == 16 && row.Length > 4 && TryToLong(row[4], out long eventMasterId) && eventMasterId > 0 &&
+                    !existing.Contains((103, eventMasterId)))
                 {
                     continue;
+                }
+
+                // Only attach EpisodeMaster (tag 8) when its Mtag 13 scene rows exist in EN master_data
+                // and any referenced ChapterMaster (tag 16) is present.
+                if (tag == 8)
+                {
+                    if (!hasEpisodeScenes(id))
+                    {
+                        continue;
+                    }
+
+                    if (row.Length > 1 && TryToLong(row[1], out long chapterMasterId) && chapterMasterId > 0 &&
+                        !existing.Contains((16, chapterMasterId)))
+                    {
+                        continue;
+                    }
                 }
 
                 if (existing.Add((tag, id)))

@@ -72,4 +72,30 @@ public class JpCollabOverlayTests
         Assert.Equal(33, objects.Count); // 9 chars + 9 charBases + 15 memories
         Assert.Equal(110, JpCollabOverlay.TotalOverlayRowCount);
     }
+
+    [Fact]
+    public void Apply_SkipsEventChaptersAndEpisodes_WhenEventMasterIsMissing()
+    {
+        var objectsWithoutEvents = new List<object?>();
+        JpCollabOverlay.Apply(objectsWithoutEvents, _ => true, enabled: true);
+
+        Assert.DoesNotContain(objectsWithoutEvents.OfType<object?[]>(),
+            t => Convert.ToInt64(t[0]) == 16 && t[1] is object?[] r && (Convert.ToInt64(r[0]) == 200039L || Convert.ToInt64(r[0]) == 200040L));
+        Assert.DoesNotContain(objectsWithoutEvents.OfType<object?[]>(),
+            t => Convert.ToInt64(t[0]) == 8 && t[1] is object?[] r && Convert.ToInt64(r[0]) == 202001L);
+        Assert.Contains(objectsWithoutEvents.OfType<object?[]>(),
+            t => Convert.ToInt64(t[0]) == 8 && t[1] is object?[] r && Convert.ToInt64(r[0]) == JpCollabOverlay.Strangers2EpisodeId);
+
+        var objectsWithEvents = new List<object?>
+        {
+            new object?[] { 103, new object?[] { 1038L } },
+            new object?[] { 103, new object?[] { 1039L } },
+        };
+        JpCollabOverlay.Apply(objectsWithEvents, _ => true, enabled: true);
+
+        Assert.Contains(objectsWithEvents.OfType<object?[]>(),
+            t => Convert.ToInt64(t[0]) == 16 && t[1] is object?[] r && Convert.ToInt64(r[0]) == 200039L);
+        Assert.Contains(objectsWithEvents.OfType<object?[]>(),
+            t => Convert.ToInt64(t[0]) == 8 && t[1] is object?[] r && Convert.ToInt64(r[0]) == 202001L);
+    }
 }
