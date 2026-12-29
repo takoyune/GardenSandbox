@@ -110,11 +110,30 @@ public static class UnlockAllBuilder
         PopulateBaseAndSpot(profile, collector);
         PopulateTalks(profile, masterObjects);
         PopulateSnsTimelines(profile, masterObjects);
+        PopulateSnsBranchSelections(profile, masterObjects);
     }
 
+    public const int MasterSnsPostBranchSelectionTag = 89;
     public const int MasterSnsPostTag = 90;
     public const int MasterSnsTimelineTag = 91;
     public const int MasterTalkTag = 94;
+
+    private static void PopulateSnsBranchSelections(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    {
+        var existingBranches = new HashSet<long>(profile.SnsPostBranchSelections.Select(b => b.SnsPostBranchMasterId));
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSnsPostBranchSelectionTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long selId) && selId > 0 &&
+                TryReadLong(row, 1, "SnsPostBranchMasterId", out long branchId) && branchId > 0 &&
+                existingBranches.Add(branchId))
+            {
+                profile.SnsPostBranchSelections.Add(new SnsPostBranchSelectionRecord(branchId, branchId, selId));
+            }
+        }
+    }
 
     private static void PopulateSnsTimelines(SaveProfile profile, IReadOnlyList<object?> masterObjects)
     {
