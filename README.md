@@ -1,6 +1,6 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.3.0-blue)
+![Release](https://img.shields.io/badge/release-v1.3.1-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.82-green)
 ![Scenes](https://img.shields.io/badge/scenes-1%2C189%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
@@ -51,7 +51,7 @@ Local offline sandbox server, dual-source `.bin` scene sync, story choice & rout
 |---|---|---|
 | Characters, Memories, Commander Rank | Working | Generated locally in `private_save.json`. |
 | Main / Event / Character Episodes | Working | Local or on-demand `.bin` scripts with proxied assets/voice/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Partial | Requires the matching `.bin` file (`[Local]` or `[GitHub]`). **1,189 / 1,307** valid scenes available (**118** missing: 12 stripped `20*`, 28 `40*`, 78 `50*`). |
+| Memory (`40*`) & Special Memory (`50*`) | Partial | Requires the matching `.bin` file (`[Local]` or `[GitHub]`). **1,191 / 1,307** valid scenes available (**116** missing: 12 stripped `20*`, 26 `40*`, 78 `50*`). |
 | Main Quest Battles & Progression | Working (v1.2.0) | Real `master_data.bin` enemies, `1.0.81` `IBattleEngineEvent[]` replay, saved squad, `BFA/*` fields, battle + story node advance. Basic turn/attack simulation (not full passive/aura parity). |
 | Story Choices & Chapter Route A/B | Working | Managed via `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Party Edit, Upgrades, Affection, Maze | Partial / Experimental | Party editing saves cleanly in `v1.2.0`; Maze & full progression parity are still in progress. |
