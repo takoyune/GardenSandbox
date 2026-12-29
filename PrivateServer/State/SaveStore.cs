@@ -60,6 +60,7 @@ public sealed class SaveStore
     private HashSet<long> _validTalkMasterIds = new();
     private SaveProfile _profile;
 
+    public const int SnsTimelineObjectTag = 93;
     public const int TalkObjectTag = 96;
 
     public SaveStore(string savePath, string? masterDataPath = null)
@@ -574,6 +575,11 @@ public sealed class SaveStore
             }
 
             AddTagged(objects, TalkObjectTag, talk.Id, talk.TalkMasterId, talk.IsFinish); // Talk
+        }
+
+        foreach (SnsTimelineRecord tl in _profile.SnsTimelines)
+        {
+            AddTagged(objects, SnsTimelineObjectTag, tl.Id, tl.SnsTimelineMasterId, tl.Sequence, tl.IsFinished); // SnsTimeline
         }
     }
 
@@ -1122,7 +1128,8 @@ public sealed class SaveStore
         p.GachaWishes.Count == 0 ||
         p.ShopProducts.Count == 0 ||
         p.Missions.Count == 0 ||
-        p.Talks.Count == 0;
+        p.Talks.Count == 0 ||
+        p.SnsTimelines.Count == 0;
 
     private static bool NeedsFallbackHydration(SaveProfile p) =>
         p.Parties.Count < UnlockAllBuilder.StandardPartySlots.Length ||
@@ -1557,6 +1564,28 @@ public sealed class SaveStore
         thingId = 10001L;
         thingQuantity = 1;
         return false;
+    }
+
+    public SnsTimelineRecord MarkSnsTimelineRead(long timelineMasterId)
+    {
+        lock (_sync)
+        {
+            int idx = _profile.SnsTimelines.FindIndex(t => t.SnsTimelineMasterId == timelineMasterId);
+            SnsTimelineRecord updated;
+            if (idx >= 0)
+            {
+                updated = _profile.SnsTimelines[idx] with { IsFinished = true };
+                _profile.SnsTimelines[idx] = updated;
+            }
+            else
+            {
+                updated = new SnsTimelineRecord(timelineMasterId, timelineMasterId, Sequence: 1, IsFinished: true);
+                _profile.SnsTimelines.Add(updated);
+            }
+
+            SaveToDiskLocked();
+            return updated;
+        }
     }
 
     public TalkRecord MarkTalkFinished(long talkMasterId)

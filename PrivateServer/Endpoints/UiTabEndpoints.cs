@@ -356,6 +356,36 @@ public static class UiTabEndpoints
             };
             return MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true), present: present);
         });
+
+        app.MapPost("/api/sns/timeLines/{mSnsTimelineId:long}/reads", (long mSnsTimelineId, SaveStore saveStore) =>
+        {
+            if (mSnsTimelineId <= 0)
+            {
+                return Results.BadRequest("mSnsTimelineId must be > 0.");
+            }
+
+            SnsTimelineRecord rec = saveStore.MarkSnsTimelineRead(mSnsTimelineId);
+            object?[] present =
+            {
+                new object?[] { SaveStore.SnsTimelineObjectTag, new object?[] { rec.Id, rec.SnsTimelineMasterId, rec.Sequence, rec.IsFinished } },
+            };
+            return MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true), present: present);
+        });
+
+        app.MapPost("/api/sns/timeLines/reads", () =>
+            MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));
+
+        app.MapPost("/api/sns/posts/{mSnsPostId:long}/read", () =>
+            MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));
+
+        app.MapPost("/api/sns/posts/reads", () =>
+            MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));
+
+        app.MapPost("/api/sns/posts/branches/{mSnsPostBranchId:long}/branchSelection/{mSnsPostBranchSelectionId:long}", () =>
+            MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));
+
+        app.MapPost("/api/sns/companyPosts/{mSnsCompanyPostId:long}/getReward", () =>
+            MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true)));
     }
 
     private static long NextTacticCycleId(SaveProfile profile) =>
