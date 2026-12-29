@@ -214,10 +214,25 @@ public static class ChoicesUiEndpoints
             return Results.Json(MainQuestJson(saveStore.GetMainQuestProgress(), includeOk: true));
         });
 
+        app.MapGet("/sandbox/jp-collab", (SaveStore saveStore) =>
+            Results.Json(new
+            {
+                enabled = saveStore.IsJpCollabPreviewEnabled(),
+                entries = JpCollabOverlay.Entries.Select(e => new { id = e.Id, kind = e.Kind, label = e.Label, notes = e.Notes }),
+            }));
+
+        app.MapPost("/sandbox/jp-collab/toggle", (JpCollabToggleRequest req, SaveStore saveStore) =>
+        {
+            bool enabled = saveStore.SetJpCollabPreviewEnabled(req.Enabled);
+            return Results.Json(new { ok = true, enabled });
+        });
+
         app.MapGet("/sandbox/choices-ui", () => Results.Content(ChoicesUiHtml, "text/html; charset=utf-8"));
 
         return app;
     }
+
+    public sealed record JpCollabToggleRequest(bool Enabled);
 
     public static Dictionary<long, List<ChoiceOptionDto>> ExtractBranchOptions(IReadOnlyList<object?> objects) =>
         BuildCatalog(objects).OptionsByBranch;
@@ -805,6 +820,7 @@ public static class ChoicesUiEndpoints
   <div class="tabs">
     <button id="tab-choices" class="tab active" onclick="switchTab('choices')">Story Choices</button>
     <button id="tab-mq" class="tab" onclick="switchTab('mq')">Main Quest</button>
+    <button id="tab-jp" class="tab" onclick="switchTab('jp')">JP Preview</button>
   </div>
 
   <div id="panel-choices" class="panel active">
@@ -815,6 +831,18 @@ public static class ChoicesUiEndpoints
     </div>
     <div id="count" class="hint" style="margin: -8px 0 18px;"></div>
     <div id="list"></div>
+  </div>
+
+  <div id="panel-jp" class="panel">
+    <div class="mq-card">
+      <div style="font-size:15px;font-weight:500;margin-bottom:4px;">JP Collab Preview (Isolated Overlay)</div>
+      <div class="hint" style="margin-bottom:14px;">Off by default. Restores stripped JP-ahead collab characters and memories in memory only — skips any ID that official EN <code>master_data.bin</code> already includes. Restart the game after toggling.</div>
+      <div class="mq-row">
+        <span>Status: <strong id="jp-status">Loading...</strong></span>
+        <button id="jp-toggle-btn" class="btn" onclick="toggleJpCollab()">Toggle</button>
+      </div>
+      <div id="jp-entries" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
   </div>
 
   <div id="panel-mq" class="panel">
@@ -1110,9 +1138,55 @@ async function resetAll() {
 function switchTab(name) {
   document.getElementById('tab-choices').classList.toggle('active', name === 'choices');
   document.getElementById('tab-mq').classList.toggle('active', name === 'mq');
+  document.getElementById('tab-jp').classList.toggle('active', name === 'jp');
   document.getElementById('panel-choices').classList.toggle('active', name === 'choices');
   document.getElementById('panel-mq').classList.toggle('active', name === 'mq');
+  document.getElementById('panel-jp').classList.toggle('active', name === 'jp');
   if (name === 'mq') loadMainQuest();
+  if (name === 'jp') loadJpCollab();
+}
+
+let jpCollabEnabled = false;
+
+async function loadJpCollab() {
+  try {
+    const res = await fetch('/sandbox/jp-collab');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    jpCollabEnabled = !!d.enabled;
+    document.getElementById('jp-status').textContent = jpCollabEnabled ? 'ON (restart game to apply)' : 'OFF (safe default)';
+    const btn = document.getElementById('jp-toggle-btn');
+    btn.textContent = jpCollabEnabled ? 'Turn OFF' : 'Turn ON';
+    const wrap = document.getElementById('jp-entries');
+    wrap.replaceChildren();
+    for (const e of (d.entries || [])) {
+      const row = document.createElement('div');
+      row.className = 'card';
+      row.style.padding = '10px 14px';
+      const title = document.createElement('div');
+      title.style.fontWeight = '500';
+      title.textContent = `[${e.kind}] ${e.label} (${e.id})`;
+      const note = document.createElement('div');
+      note.className = 'hint';
+      note.textContent = e.notes || '';
+      row.appendChild(title);
+      row.appendChild(note);
+      wrap.appendChild(row);
+    }
+  } catch (err) {
+    document.getElementById('jp-status').textContent = `Error: ${err.message}`;
+  }
+}
+
+async function toggleJpCollab() {
+  try {
+    const next = !jpCollabEnabled;
+    await apiPost('/sandbox/jp-collab/toggle', { enabled: next });
+    toast(`JP Preview turned ${next ? 'ON' : 'OFF'} — restart game to apply`);
+    await loadJpCollab();
+  } catch (err) {
+    toast(`Failed to toggle JP Preview: ${err.message}`);
+  }
 }
 
 async function loadMainQuest() {

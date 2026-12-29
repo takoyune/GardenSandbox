@@ -631,6 +631,7 @@ public sealed class SaveProfile
     public List<SnsTimelineRecord> SnsTimelines { get; set; } = new();
     public List<SnsPostBranchSelectionRecord> SnsPostBranchSelections { get; set; } = new();
     public string? MasterDataVersion { get; set; }
+    public bool EnableJpCollabPreview { get; set; }
 
     public static SaveProfile CreateSyntheticDefault() => new()
     {
@@ -704,5 +705,6 @@ public sealed class SaveProfile
         SnsTimelines = new List<SnsTimelineRecord>(SnsTimelines),
         SnsPostBranchSelections = new List<SnsPostBranchSelectionRecord>(SnsPostBranchSelections),
         MasterDataVersion = MasterDataVersion,
+        EnableJpCollabPreview = EnableJpCollabPreview,
     };
 }
