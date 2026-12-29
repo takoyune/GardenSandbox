@@ -108,6 +108,165 @@ public static class UnlockAllBuilder
             profile.User.PlayerRank = collector.MaxPlayerRank;
         }
         PopulateBaseAndSpot(profile, collector);
+        PopulateTalks(profile, masterObjects);
+        PopulateSnsTimelines(profile, masterObjects);
+        PopulateSnsBranchSelections(profile, masterObjects);
+    }
+
+    public const int MasterSnsPostBranchSelectionTag = 89;
+    public const int MasterSnsPostTag = 90;
+    public const int MasterSnsTimelineTag = 91;
+    public const int MasterTalkTag = 94;
+
+    private static void PopulateSnsBranchSelections(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    {
+        var existingBranches = new HashSet<long>(profile.SnsPostBranchSelections.Select(b => b.SnsPostBranchMasterId));
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSnsPostBranchSelectionTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long selId) && selId > 0 &&
+                TryReadLong(row, 1, "SnsPostBranchMasterId", out long branchId) && branchId > 0 &&
+                existingBranches.Add(branchId))
+            {
+                profile.SnsPostBranchSelections.Add(new SnsPostBranchSelectionRecord(branchId, branchId, selId));
+            }
+        }
+    }
+
+    public static HashSet<long> CollectValidSnsTimelineIds(IReadOnlyList<object?> masterObjects)
+    {
+        var validCharMasterIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterCharacterTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long charMasterId) &&
+                charMasterId > 0)
+            {
+                validCharMasterIds.Add(charMasterId);
+            }
+        }
+
+        var validIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSnsTimelineTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long tlId) &&
+                tlId > 0)
+            {
+                if (validCharMasterIds.Count > 0 &&
+                    TryReadLong(row, 4, "CharacterMasterId", out long reqCharId) &&
+                    reqCharId > 0 &&
+                    !validCharMasterIds.Contains(reqCharId))
+                {
+                    continue;
+                }
+
+                validIds.Add(tlId);
+            }
+        }
+
+        return validIds;
+    }
+
+    private static void PopulateSnsTimelines(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    {
+        HashSet<long> validIds = CollectValidSnsTimelineIds(masterObjects);
+        if (validIds.Count > 0)
+        {
+            profile.SnsTimelines.RemoveAll(t => !validIds.Contains(t.SnsTimelineMasterId));
+        }
+
+        var maxSeqByTimeline = new Dictionary<long, int>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSnsPostTag &&
+                row is not null &&
+                TryReadLong(row, 1, "SnsTimelineMasterId", out long tlId) &&
+                tlId > 0)
+            {
+                int seq = TryReadInt(row, 6, "Sequence", out int s) && s > 0 ? s : 1;
+                if (!maxSeqByTimeline.TryGetValue(tlId, out int cur) || seq > cur)
+                {
+                    maxSeqByTimeline[tlId] = seq;
+                }
+            }
+        }
+
+        var existingIds = new HashSet<long>(profile.SnsTimelines.Select(t => t.SnsTimelineMasterId));
+        foreach (long tlId in validIds.OrderBy(id => id))
+        {
+            if (existingIds.Add(tlId))
+            {
+                int maxSeq = maxSeqByTimeline.TryGetValue(tlId, out int ms) ? ms : 1;
+                profile.SnsTimelines.Add(new SnsTimelineRecord(tlId, tlId, Sequence: maxSeq, IsFinished: true));
+            }
+        }
+    }
+
+    public static HashSet<long> CollectValidTalkIds(IReadOnlyList<object?> masterObjects)
+    {
+        var validCharMasterIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterCharacterTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long charMasterId) &&
+                charMasterId > 0)
+            {
+                validCharMasterIds.Add(charMasterId);
+            }
+        }
+
+        var validTalkIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterTalkTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long talkMasterId) &&
+                talkMasterId > 0)
+            {
+                if (validCharMasterIds.Count > 0 &&
+                    TryReadLong(row, 5, "CharacterMasterId", out long reqCharId) &&
+                    !validCharMasterIds.Contains(reqCharId))
+                {
+                    continue;
+                }
+
+                validTalkIds.Add(talkMasterId);
+            }
+        }
+
+        return validTalkIds;
+    }
+
+    private static void PopulateTalks(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    {
+        // Only emit talks whose CharacterMasterId exists in Mtag 53 (EN master_data.bin keeps
+        // some stripped collab TalkMaster rows whose CharacterMaster was removed, which throws
+        // KeyNotFoundException in TalkMaster.get_CharacterMaster when opening Smart Device > TALK).
+        HashSet<long> validTalkIds = CollectValidTalkIds(masterObjects);
+        if (validTalkIds.Count > 0)
+        {
+            profile.Talks.RemoveAll(t => !validTalkIds.Contains(t.TalkMasterId));
+        }
+
+        var existingIds = new HashSet<long>(profile.Talks.Select(t => t.TalkMasterId));
+        foreach (long talkMasterId in validTalkIds.OrderBy(id => id))
+        {
+            if (existingIds.Add(talkMasterId))
+            {
+                profile.Talks.Add(new TalkRecord(talkMasterId, talkMasterId, IsFinish: false));
+            }
+        }
     }
 
     private sealed class MasterCollection

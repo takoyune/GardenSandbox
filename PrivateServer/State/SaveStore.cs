@@ -57,7 +57,13 @@ public sealed class SaveStore
     private readonly List<(long RouteAChapterId, long RouteBChapterId, string ChapterLabel, string RouteATitle, string RouteARouteName, string RouteBTitle, string RouteBRouteName)> _routePairs = new();
     private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
     private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
+    private HashSet<long> _validTalkMasterIds = new();
+    private HashSet<long> _validSnsTimelineMasterIds = new();
     private SaveProfile _profile;
+
+    public const int SnsPostBranchSelectionObjectTag = 92;
+    public const int SnsTimelineObjectTag = 93;
+    public const int TalkObjectTag = 96;
 
     public SaveStore(string savePath, string? masterDataPath = null)
     {
@@ -562,6 +568,31 @@ public sealed class SaveStore
         {
             AddTagged(objects, 180, fl.Id, fl.FlashMasterId, fl.CloseDateTime); // Flash
         }
+
+        foreach (TalkRecord talk in _profile.Talks)
+        {
+            if (_validTalkMasterIds.Count > 0 && !_validTalkMasterIds.Contains(talk.TalkMasterId))
+            {
+                continue;
+            }
+
+            AddTagged(objects, TalkObjectTag, talk.Id, talk.TalkMasterId, talk.IsFinish); // Talk
+        }
+
+        foreach (SnsTimelineRecord tl in _profile.SnsTimelines)
+        {
+            if (_validSnsTimelineMasterIds.Count > 0 && !_validSnsTimelineMasterIds.Contains(tl.SnsTimelineMasterId))
+            {
+                continue;
+            }
+
+            AddTagged(objects, SnsTimelineObjectTag, tl.Id, tl.SnsTimelineMasterId, tl.Sequence, tl.IsFinished); // SnsTimeline
+        }
+
+        foreach (SnsPostBranchSelectionRecord sel in _profile.SnsPostBranchSelections)
+        {
+            AddTagged(objects, SnsPostBranchSelectionObjectTag, sel.Id, sel.SnsPostBranchMasterId, sel.SnsPostBranchSelectionMasterId); // SnsPostBranchSelection
+        }
     }
 
     public static object?[] ToTaggedCharacter(CharacterRecord ch) => new object?[]
@@ -815,6 +846,8 @@ public sealed class SaveStore
                 masterPkg = ApiEnvelope.DecodeMasterDataFile(masterDataPath);
                 IndexGachaMasterLookupLocked(masterPkg.Objects);
                 _battleCatalog = MasterBattleCatalog.FromObjects(masterPkg.Objects);
+                _validTalkMasterIds = UnlockAllBuilder.CollectValidTalkIds(masterPkg.Objects);
+                _validSnsTimelineMasterIds = UnlockAllBuilder.CollectValidSnsTimelineIds(masterPkg.Objects);
             }
 
             if (File.Exists(_savePath))
@@ -1107,7 +1140,10 @@ public sealed class SaveStore
         p.GachaSteps.Count == 0 ||
         p.GachaWishes.Count == 0 ||
         p.ShopProducts.Count == 0 ||
-        p.Missions.Count == 0;
+        p.Missions.Count == 0 ||
+        p.Talks.Count == 0 ||
+        p.SnsTimelines.Count == 0 ||
+        p.SnsPostBranchSelections.Count == 0;
 
     private static bool NeedsFallbackHydration(SaveProfile p) =>
         p.Parties.Count < UnlockAllBuilder.StandardPartySlots.Length ||
@@ -1542,6 +1578,72 @@ public sealed class SaveStore
         thingId = 10001L;
         thingQuantity = 1;
         return false;
+    }
+
+    public SnsPostBranchSelectionRecord SetSnsBranchSelection(long branchId, long selectionId)
+    {
+        lock (_sync)
+        {
+            int idx = _profile.SnsPostBranchSelections.FindIndex(b => b.SnsPostBranchMasterId == branchId);
+            SnsPostBranchSelectionRecord updated;
+            if (idx >= 0)
+            {
+                updated = _profile.SnsPostBranchSelections[idx] with { SnsPostBranchSelectionMasterId = selectionId };
+                _profile.SnsPostBranchSelections[idx] = updated;
+            }
+            else
+            {
+                updated = new SnsPostBranchSelectionRecord(branchId, branchId, selectionId);
+                _profile.SnsPostBranchSelections.Add(updated);
+            }
+
+            SaveToDiskLocked();
+            return updated;
+        }
+    }
+
+    public SnsTimelineRecord MarkSnsTimelineRead(long timelineMasterId)
+    {
+        lock (_sync)
+        {
+            int idx = _profile.SnsTimelines.FindIndex(t => t.SnsTimelineMasterId == timelineMasterId);
+            SnsTimelineRecord updated;
+            if (idx >= 0)
+            {
+                updated = _profile.SnsTimelines[idx] with { IsFinished = true };
+                _profile.SnsTimelines[idx] = updated;
+            }
+            else
+            {
+                updated = new SnsTimelineRecord(timelineMasterId, timelineMasterId, Sequence: 1, IsFinished: true);
+                _profile.SnsTimelines.Add(updated);
+            }
+
+            SaveToDiskLocked();
+            return updated;
+        }
+    }
+
+    public TalkRecord MarkTalkFinished(long talkMasterId)
+    {
+        lock (_sync)
+        {
+            int idx = _profile.Talks.FindIndex(t => t.TalkMasterId == talkMasterId);
+            TalkRecord updated;
+            if (idx >= 0)
+            {
+                updated = _profile.Talks[idx] with { IsFinish = true };
+                _profile.Talks[idx] = updated;
+            }
+            else
+            {
+                updated = new TalkRecord(talkMasterId, talkMasterId, IsFinish: true);
+                _profile.Talks.Add(updated);
+            }
+
+            SaveToDiskLocked();
+            return updated;
+        }
     }
 
     private void SaveToDiskLocked()
