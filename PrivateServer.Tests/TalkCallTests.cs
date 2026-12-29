@@ -26,6 +26,25 @@ public class TalkCallTests
     }
 
     [Fact]
+    public void PopulateFromObjects_SkipsTalksWhoseCharacterMasterIsMissing()
+    {
+        var profile = SaveProfile.CreateSyntheticDefault();
+        profile.Talks.Add(new TalkRecord(1353011L, 1353011L, IsFinish: false));
+
+        var masterObjects = new object?[]
+        {
+            new object?[] { UnlockAllBuilder.MasterCharacterTag, new object?[] { 100201L } },
+            new object?[] { UnlockAllBuilder.MasterTalkTag, new object?[] { 1002011L, 100201L, 100001L, "Valid", false, 100201L } },
+            new object?[] { UnlockAllBuilder.MasterTalkTag, new object?[] { 1353011L, 135301L, 100002L, "Stripped Collab", false, 135301L } },
+        };
+
+        UnlockAllBuilder.PopulateFromObjects(profile, masterObjects);
+
+        Assert.Single(profile.Talks);
+        Assert.Equal(1002011L, profile.Talks[0].TalkMasterId);
+    }
+
+    [Fact]
     public void SaveStore_MarkTalkFinished_EmitsTag96AndPersists()
     {
         string tempSave = Path.Combine(Path.GetTempPath(), $"gs_talk_{Guid.NewGuid():N}.json");

@@ -113,19 +113,59 @@ public static class UnlockAllBuilder
 
     public const int MasterTalkTag = 94;
 
-    private static void PopulateTalks(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    public static HashSet<long> CollectValidTalkIds(IReadOnlyList<object?> masterObjects)
     {
-        var existingIds = new HashSet<long>(profile.Talks.Select(t => t.TalkMasterId));
-        var seen = new HashSet<long>();
+        var validCharMasterIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterCharacterTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long charMasterId) &&
+                charMasterId > 0)
+            {
+                validCharMasterIds.Add(charMasterId);
+            }
+        }
+
+        var validTalkIds = new HashSet<long>();
         foreach (object? entry in masterObjects)
         {
             if (TryReadTaggedRow(entry, out int tag, out object? row) &&
                 tag == MasterTalkTag &&
                 row is not null &&
                 TryReadLong(row, 0, "Id", out long talkMasterId) &&
-                talkMasterId > 0 &&
-                seen.Add(talkMasterId) &&
-                existingIds.Add(talkMasterId))
+                talkMasterId > 0)
+            {
+                if (validCharMasterIds.Count > 0 &&
+                    TryReadLong(row, 5, "CharacterMasterId", out long reqCharId) &&
+                    !validCharMasterIds.Contains(reqCharId))
+                {
+                    continue;
+                }
+
+                validTalkIds.Add(talkMasterId);
+            }
+        }
+
+        return validTalkIds;
+    }
+
+    private static void PopulateTalks(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    {
+        // Only emit talks whose CharacterMasterId exists in Mtag 53 (EN master_data.bin keeps
+        // some stripped collab TalkMaster rows whose CharacterMaster was removed, which throws
+        // KeyNotFoundException in TalkMaster.get_CharacterMaster when opening Smart Device > TALK).
+        HashSet<long> validTalkIds = CollectValidTalkIds(masterObjects);
+        if (validTalkIds.Count > 0)
+        {
+            profile.Talks.RemoveAll(t => !validTalkIds.Contains(t.TalkMasterId));
+        }
+
+        var existingIds = new HashSet<long>(profile.Talks.Select(t => t.TalkMasterId));
+        foreach (long talkMasterId in validTalkIds.OrderBy(id => id))
+        {
+            if (existingIds.Add(talkMasterId))
             {
                 profile.Talks.Add(new TalkRecord(talkMasterId, talkMasterId, IsFinish: false));
             }
