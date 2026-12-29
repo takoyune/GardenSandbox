@@ -108,6 +108,28 @@ public static class UnlockAllBuilder
             profile.User.PlayerRank = collector.MaxPlayerRank;
         }
         PopulateBaseAndSpot(profile, collector);
+        PopulateTalks(profile, masterObjects);
+    }
+
+    public const int MasterTalkTag = 94;
+
+    private static void PopulateTalks(SaveProfile profile, IReadOnlyList<object?> masterObjects)
+    {
+        var existingIds = new HashSet<long>(profile.Talks.Select(t => t.TalkMasterId));
+        var seen = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterTalkTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long talkMasterId) &&
+                talkMasterId > 0 &&
+                seen.Add(talkMasterId) &&
+                existingIds.Add(talkMasterId))
+            {
+                profile.Talks.Add(new TalkRecord(talkMasterId, talkMasterId, IsFinish: false));
+            }
+        }
     }
 
     private sealed class MasterCollection

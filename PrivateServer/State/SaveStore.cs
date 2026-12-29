@@ -59,6 +59,8 @@ public sealed class SaveStore
     private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
     private SaveProfile _profile;
 
+    public const int TalkObjectTag = 96;
+
     public SaveStore(string savePath, string? masterDataPath = null)
     {
         if (string.IsNullOrWhiteSpace(savePath))
@@ -561,6 +563,11 @@ public sealed class SaveStore
         foreach (FlashRecord fl in _profile.Flashes)
         {
             AddTagged(objects, 180, fl.Id, fl.FlashMasterId, fl.CloseDateTime); // Flash
+        }
+
+        foreach (TalkRecord talk in _profile.Talks)
+        {
+            AddTagged(objects, TalkObjectTag, talk.Id, talk.TalkMasterId, talk.IsFinish); // Talk
         }
     }
 
@@ -1107,7 +1114,8 @@ public sealed class SaveStore
         p.GachaSteps.Count == 0 ||
         p.GachaWishes.Count == 0 ||
         p.ShopProducts.Count == 0 ||
-        p.Missions.Count == 0;
+        p.Missions.Count == 0 ||
+        p.Talks.Count == 0;
 
     private static bool NeedsFallbackHydration(SaveProfile p) =>
         p.Parties.Count < UnlockAllBuilder.StandardPartySlots.Length ||
@@ -1542,6 +1550,28 @@ public sealed class SaveStore
         thingId = 10001L;
         thingQuantity = 1;
         return false;
+    }
+
+    public TalkRecord MarkTalkFinished(long talkMasterId)
+    {
+        lock (_sync)
+        {
+            int idx = _profile.Talks.FindIndex(t => t.TalkMasterId == talkMasterId);
+            TalkRecord updated;
+            if (idx >= 0)
+            {
+                updated = _profile.Talks[idx] with { IsFinish = true };
+                _profile.Talks[idx] = updated;
+            }
+            else
+            {
+                updated = new TalkRecord(talkMasterId, talkMasterId, IsFinish: true);
+                _profile.Talks.Add(updated);
+            }
+
+            SaveToDiskLocked();
+            return updated;
+        }
     }
 
     private void SaveToDiskLocked()

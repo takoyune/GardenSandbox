@@ -549,6 +549,11 @@ public sealed record CharacterBaseRecord(
 /// <summary>
 /// Complete local save state persisted to private_save.json.
 /// </summary>
+public sealed record TalkRecord(
+    long Id,
+    long TalkMasterId,
+    bool IsFinish = false);
+
 public sealed class SaveProfile
 {
     public UserProfile User { get; set; } = new();
@@ -611,6 +616,7 @@ public sealed class SaveProfile
     public List<LevelLinkSlotRecord> LevelLinkSlots { get; set; } = new();
     public UserThumbnailRecord? UserThumbnail { get; set; }
     public List<CharacterBaseRecord> CharacterBases { get; set; } = new();
+    public List<TalkRecord> Talks { get; set; } = new();
     public string? MasterDataVersion { get; set; }
 
     public static SaveProfile CreateSyntheticDefault() => new()
@@ -681,6 +687,7 @@ public sealed class SaveProfile
         LevelLinkSlots = new List<LevelLinkSlotRecord>(LevelLinkSlots),
         UserThumbnail = UserThumbnail,
         CharacterBases = new List<CharacterBaseRecord>(CharacterBases),
+        Talks = new List<TalkRecord>(Talks),
         MasterDataVersion = MasterDataVersion,
     };
 }

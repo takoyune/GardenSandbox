@@ -341,6 +341,21 @@ public static class UiTabEndpoints
 
         app.MapPost("/api/serial-code/use", () =>
             MsgPackResults.Ok(TabDtoFactory.CreateSerialCodeResult()));
+
+        app.MapPost("/api/sns/talks/{mTalkId:long}/finish", (long mTalkId, SaveStore saveStore) =>
+        {
+            if (mTalkId <= 0)
+            {
+                return Results.BadRequest("mTalkId must be > 0.");
+            }
+
+            TalkRecord rec = saveStore.MarkTalkFinished(mTalkId);
+            object?[] present =
+            {
+                new object?[] { SaveStore.TalkObjectTag, new object?[] { rec.Id, rec.TalkMasterId, rec.IsFinish } },
+            };
+            return MsgPackResults.Ok(TabDtoFactory.CreateBooleanResult(true), present: present);
+        });
     }
 
     private static long NextTacticCycleId(SaveProfile profile) =>
