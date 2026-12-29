@@ -57,6 +57,7 @@ public sealed class SaveStore
     private readonly List<(long RouteAChapterId, long RouteBChapterId, string ChapterLabel, string RouteATitle, string RouteARouteName, string RouteBTitle, string RouteBRouteName)> _routePairs = new();
     private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
     private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
+    private HashSet<long> _validTalkMasterIds = new();
     private SaveProfile _profile;
 
     public const int TalkObjectTag = 96;
@@ -567,6 +568,11 @@ public sealed class SaveStore
 
         foreach (TalkRecord talk in _profile.Talks)
         {
+            if (_validTalkMasterIds.Count > 0 && !_validTalkMasterIds.Contains(talk.TalkMasterId))
+            {
+                continue;
+            }
+
             AddTagged(objects, TalkObjectTag, talk.Id, talk.TalkMasterId, talk.IsFinish); // Talk
         }
     }
@@ -822,6 +828,7 @@ public sealed class SaveStore
                 masterPkg = ApiEnvelope.DecodeMasterDataFile(masterDataPath);
                 IndexGachaMasterLookupLocked(masterPkg.Objects);
                 _battleCatalog = MasterBattleCatalog.FromObjects(masterPkg.Objects);
+                _validTalkMasterIds = UnlockAllBuilder.CollectValidTalkIds(masterPkg.Objects);
             }
 
             if (File.Exists(_savePath))
