@@ -135,8 +135,53 @@ public static class UnlockAllBuilder
         }
     }
 
+    public static HashSet<long> CollectValidSnsTimelineIds(IReadOnlyList<object?> masterObjects)
+    {
+        var validCharMasterIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterCharacterTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long charMasterId) &&
+                charMasterId > 0)
+            {
+                validCharMasterIds.Add(charMasterId);
+            }
+        }
+
+        var validIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSnsTimelineTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long tlId) &&
+                tlId > 0)
+            {
+                if (validCharMasterIds.Count > 0 &&
+                    TryReadLong(row, 4, "CharacterMasterId", out long reqCharId) &&
+                    reqCharId > 0 &&
+                    !validCharMasterIds.Contains(reqCharId))
+                {
+                    continue;
+                }
+
+                validIds.Add(tlId);
+            }
+        }
+
+        return validIds;
+    }
+
     private static void PopulateSnsTimelines(SaveProfile profile, IReadOnlyList<object?> masterObjects)
     {
+        HashSet<long> validIds = CollectValidSnsTimelineIds(masterObjects);
+        if (validIds.Count > 0)
+        {
+            profile.SnsTimelines.RemoveAll(t => !validIds.Contains(t.SnsTimelineMasterId));
+        }
+
         var maxSeqByTimeline = new Dictionary<long, int>();
         foreach (object? entry in masterObjects)
         {
@@ -155,16 +200,9 @@ public static class UnlockAllBuilder
         }
 
         var existingIds = new HashSet<long>(profile.SnsTimelines.Select(t => t.SnsTimelineMasterId));
-        var seen = new HashSet<long>();
-        foreach (object? entry in masterObjects)
+        foreach (long tlId in validIds.OrderBy(id => id))
         {
-            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
-                tag == MasterSnsTimelineTag &&
-                row is not null &&
-                TryReadLong(row, 0, "Id", out long tlId) &&
-                tlId > 0 &&
-                seen.Add(tlId) &&
-                existingIds.Add(tlId))
+            if (existingIds.Add(tlId))
             {
                 int maxSeq = maxSeqByTimeline.TryGetValue(tlId, out int ms) ? ms : 1;
                 profile.SnsTimelines.Add(new SnsTimelineRecord(tlId, tlId, Sequence: maxSeq, IsFinished: true));

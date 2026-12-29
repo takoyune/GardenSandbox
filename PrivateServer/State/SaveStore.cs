@@ -58,6 +58,7 @@ public sealed class SaveStore
     private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
     private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
     private HashSet<long> _validTalkMasterIds = new();
+    private HashSet<long> _validSnsTimelineMasterIds = new();
     private SaveProfile _profile;
 
     public const int SnsPostBranchSelectionObjectTag = 92;
@@ -580,6 +581,11 @@ public sealed class SaveStore
 
         foreach (SnsTimelineRecord tl in _profile.SnsTimelines)
         {
+            if (_validSnsTimelineMasterIds.Count > 0 && !_validSnsTimelineMasterIds.Contains(tl.SnsTimelineMasterId))
+            {
+                continue;
+            }
+
             AddTagged(objects, SnsTimelineObjectTag, tl.Id, tl.SnsTimelineMasterId, tl.Sequence, tl.IsFinished); // SnsTimeline
         }
 
@@ -841,6 +847,7 @@ public sealed class SaveStore
                 IndexGachaMasterLookupLocked(masterPkg.Objects);
                 _battleCatalog = MasterBattleCatalog.FromObjects(masterPkg.Objects);
                 _validTalkMasterIds = UnlockAllBuilder.CollectValidTalkIds(masterPkg.Objects);
+                _validSnsTimelineMasterIds = UnlockAllBuilder.CollectValidSnsTimelineIds(masterPkg.Objects);
             }
 
             if (File.Exists(_savePath))
