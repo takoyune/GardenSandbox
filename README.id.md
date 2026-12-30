@@ -1,6 +1,6 @@
 # GardenSandbox
 
-![Release](https://img.shields.io/badge/release-v1.3.2-blue)
+![Release](https://img.shields.io/badge/release-v1.3.3-blue)
 ![Game Client](https://img.shields.io/badge/client-1.0.82-green)
 ![Scenes](https://img.shields.io/badge/scenes-1%2C189%20%2F%201%2C307-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
@@ -51,7 +51,7 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 |---|---|---|
 | Karakter, Memory, Commander Rank | Berfungsi | Dibuat lokal di `private_save.json`. |
 | Main / Event / Character Episodes | Berfungsi | Script `.bin` lokal atau on-demand dengan proxy aset/suara/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.191 / 1.331** scene valid tersedia (**140** kurang: 20 `20*`, 30 `40*`, 82 `50*`, 8 `61*`). |
+| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.191 / 1.307** scene valid tersedia (**116** kurang: 12 `20*` terhapus di CDN, 26 `40*`, 78 `50*`). |
 | Battle & Progresi Main Quest | Berfungsi (v1.2.0) | Musuh asli `master_data.bin`, replay `IBattleEngineEvent[]` `1.0.81`, party tersimpan, backdrop `BFA/*`, progresi battle + story. Simulasi turn/serangan dasar (belum paritas penuh pasif/aura). |
 | Pilihan Cerita & Rute Chapter A/B | Berfungsi | Dikelola lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Edit Party, Upgrade, Affection, Maze | Sebagian / Eksperimental | Edit party sudah tersimpan dengan benar di `v1.2.0`; Maze & paritas penuh masih dikembangkan. |

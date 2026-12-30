@@ -133,15 +133,6 @@ public static class CdnProxyEndpoints
                 }
             }
 
-            if (TryFindSiblingBundleCache(fullCacheRoot, normalizedUrlPath, out string siblingPath))
-            {
-                byte[] siblingBytes = await File.ReadAllBytesAsync(siblingPath, ct);
-                if (IsValidBundleOrAsset(siblingBytes, normalizedUrlPath))
-                {
-                    return CdnBytesResult(resp, siblingBytes, normalizedUrlPath);
-                }
-            }
-
             string upstreamUrl = $"https://yeuv.rwmoju.com/{normalizedUrlPath}{req.QueryString}";
             HttpClient client = httpClientFactory.CreateClient("CdnUpstream");
             HttpResponseMessage upstreamResp;
@@ -151,6 +142,15 @@ public static class CdnProxyEndpoints
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
             {
+                if (TryFindSiblingBundleCache(fullCacheRoot, normalizedUrlPath, out string offlineSiblingPath))
+                {
+                    byte[] siblingBytes = await File.ReadAllBytesAsync(offlineSiblingPath, ct);
+                    if (IsValidBundleOrAsset(siblingBytes, normalizedUrlPath))
+                    {
+                        return CdnBytesResult(resp, siblingBytes, normalizedUrlPath);
+                    }
+                }
+
                 return Results.StatusCode(StatusCodes.Status502BadGateway);
             }
 
@@ -158,6 +158,15 @@ public static class CdnProxyEndpoints
             {
                 if (!upstreamResp.IsSuccessStatusCode)
                 {
+                    if (TryFindSiblingBundleCache(fullCacheRoot, normalizedUrlPath, out string fallbackSiblingPath))
+                    {
+                        byte[] siblingBytes = await File.ReadAllBytesAsync(fallbackSiblingPath, ct);
+                        if (IsValidBundleOrAsset(siblingBytes, normalizedUrlPath))
+                        {
+                            return CdnBytesResult(resp, siblingBytes, normalizedUrlPath);
+                        }
+                    }
+
                     return Results.StatusCode((int)upstreamResp.StatusCode);
                 }
 
