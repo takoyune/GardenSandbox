@@ -51,7 +51,7 @@ Local offline sandbox server, dual-source `.bin` scene sync, story choice & rout
 |---|---|---|
 | Characters, Memories, Commander Rank | Working | Generated locally in `private_save.json`. |
 | Main / Event / Character Episodes | Working | Local or on-demand `.bin` scripts with proxied assets/voice/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Partial | Requires the matching `.bin` file (`[Local]` or `[GitHub]`). **1,191 / 1,307** valid scenes available (**116** missing: 12 stripped `20*`, 26 `40*`, 78 `50*`). |
+| Memory (`40*`) & Special Memory (`50*`) | Partial | Requires the matching `.bin` file (`[Local]` or `[GitHub]`). **1,193 / 1,331** valid scenes available (**138** missing: 20 `20*`, 28 `40*`, 82 `50*`, 8 `61*`). |
 | Main Quest Battles & Progression | Working (v1.2.0) | Real `master_data.bin` enemies, `1.0.81` `IBattleEngineEvent[]` replay, saved squad, `BFA/*` fields, battle + story node advance. Basic turn/attack simulation (not full passive/aura parity). |
 | Story Choices & Chapter Route A/B | Working | Managed via `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Party Edit, Upgrades, Affection, Maze | Partial / Experimental | Party editing saves cleanly in `v1.2.0`; Maze & full progression parity are still in progress. |
@@ -142,7 +142,7 @@ See the remaining missing scenes in **[MISSING_SCENES.md](https://github.com/tak
    - **From a cache zip:** `pip install -r requirements.txt`, then `python import_besthttp_scenes.py "path\to\cache.zip" --out "path\to\cache\episode_scenes"`.
    - **Automatic account sync (opt-in):** Run `Sync_Account_Scenes.bat` and type `y` to allow reading your local Windows Registry token. Missing scenes are copied into `<GameFolder>\scenes_to_upload\`. Your token is never saved or uploaded; this contacts the official API with your account, so use at your own risk.
 2. **Upload `.bin` files** (pick one):
-   - **Google Drive:** Drop `.bin` files into the shared **[`scenes_to_upload` folder](https://drive.google.com/drive/folders/1AEh9rRtPsrD0MssdU6uVfRya6K45nFRO)**.
+   - **Google Drive:** Drop `.bin` files into the shared **[`scenes_to_upload` folder](https://drive.google.com/drive/folders/1qGgQljhiILd7FtuLAcAHFyiS4dV-lB4G?usp=sharing)**.
    - **GitHub PR:** Fork **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**, add files under `scenes/`, and open a Pull Request.
 
 > Share only `{sceneId}.bin` files. Never upload `cache\device_id.txt`, `Cookies\`, `.mlgg_session.json`, `.env`, or `private_save.json`.

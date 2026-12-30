@@ -51,7 +51,7 @@ Server sandbox offline lokal, dual-source sync scene `.bin`, pengelola pilihan &
 |---|---|---|
 | Karakter, Memory, Commander Rank | Berfungsi | Dibuat lokal di `private_save.json`. |
 | Main / Event / Character Episodes | Berfungsi | Script `.bin` lokal atau on-demand dengan proxy aset/suara/BGM. |
-| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.191 / 1.307** scene valid tersedia (**116** kurang: 12 `20*` terhapus di CDN, 26 `40*`, 78 `50*`). |
+| Memory (`40*`) & Special Memory (`50*`) | Sebagian | Membutuhkan file `.bin` yang sesuai (`[Local]` atau `[GitHub]`). **1.193 / 1.331** scene valid tersedia (**138** kurang: 20 `20*`, 28 `40*`, 82 `50*`, 8 `61*`). |
 | Battle & Progresi Main Quest | Berfungsi (v1.2.0) | Musuh asli `master_data.bin`, replay `IBattleEngineEvent[]` `1.0.81`, party tersimpan, backdrop `BFA/*`, progresi battle + story. Simulasi turn/serangan dasar (belum paritas penuh pasif/aura). |
 | Pilihan Cerita & Rute Chapter A/B | Berfungsi | Dikelola lewat `Manage_Choices.bat` (`127.0.0.1:5055/sandbox/choices-ui`). |
 | Gacha, Edit Party, Upgrade, Affection, Maze | Sebagian / Eksperimental | Edit party sudah tersimpan dengan benar di `v1.2.0`; Maze & paritas penuh masih dikembangkan. |
@@ -142,7 +142,7 @@ Lihat daftar scene yang masih kurang di **[MISSING_SCENES.md](https://github.com
    - **Dari zip cache:** `pip install -r requirements.txt`, lalu `python import_besthttp_scenes.py "path\to\cache.zip" --out "path\to\cache\episode_scenes"`.
    - **Sync akun otomatis (opsional):** Jalankan `Sync_Account_Scenes.bat` lalu ketik `y` untuk mengizinkan pembacaan token Windows Registry lokal. Scene yang kurang disalin ke `<GameFolder>\scenes_to_upload\`. Token tidak pernah disimpan atau diupload; script ini menghubungi API resmi dengan akunmu, gunakan atas risiko sendiri.
 2. **Upload file `.bin`** (pilih salah satu):
-   - **Google Drive:** Seret & lepas file `.bin` ke folder **[`scenes_to_upload`](https://drive.google.com/drive/folders/1AEh9rRtPsrD0MssdU6uVfRya6K45nFRO)**.
+   - **Google Drive:** Seret & lepas file `.bin` ke folder **[`scenes_to_upload`](https://drive.google.com/drive/folders/1qGgQljhiILd7FtuLAcAHFyiS4dV-lB4G?usp=sharing)**.
    - **GitHub PR:** Fork **[GardenSandbox-Scenes](https://github.com/takoyune/GardenSandbox-Scenes)**, tambahkan file ke `scenes/`, lalu buka Pull Request.
 
 > Bagikan hanya file `{sceneId}.bin`. Jangan pernah mengupload `cache\device_id.txt`, `Cookies\`, `.mlgg_session.json`, `.env`, atau `private_save.json`.
