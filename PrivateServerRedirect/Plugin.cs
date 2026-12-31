@@ -50,6 +50,7 @@ public sealed class Plugin : BasePlugin
         patchedCount += PatchApiClient(harmony);
         patchedCount += PatchBestHttpRequest(harmony);
         patchedCount += PatchUnityWebRequest(harmony);
+        patchedCount += SandboxQolPatches.Apply(harmony, Config, Log);
 
         Log.LogInfo($"{PluginName}: Applied {patchedCount} Harmony patch(es).");
     }

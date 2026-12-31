@@ -48,6 +48,18 @@ $downloadUrl = "https://github.com/$repo/releases/latest/download/$assetName"
 Write-Host ("Local version : {0}" -f $(if ($localVer) { $localVer } else { 'not installed' }))
 Write-Host ("Latest release: {0} ({1})" -f $tag, $assetName)
 
+try {
+    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $headers -TimeoutSec 4 -UseBasicParsing
+    if ($rel -and $rel.body) {
+        Write-Host ''
+        Write-Host "What's new in $tag`:" -ForegroundColor Cyan
+        $rel.body -split "`r?`n" | Where-Object { $_.Trim() -ne '' } | Select-Object -First 25 | ForEach-Object {
+            Write-Host "  $_"
+        }
+        Write-Host ''
+    }
+} catch {}
+
 $ans = Read-Host 'Download and install this update now? [Y/n]'
 if ($ans -match '^(n|no)$') {
     Write-Host 'Cancelled.'

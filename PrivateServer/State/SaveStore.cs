@@ -58,6 +58,7 @@ public sealed class SaveStore
     private readonly Dictionary<long, (long RouteAChapterId, long RouteBSceneId)> _routeASceneToRouteBScene = new();
     private MasterBattleCatalog _battleCatalog = MasterBattleCatalog.FromObjects(Array.Empty<object?>());
     private HashSet<long> _validCharacterSkillMasterIds = new();
+    private HashSet<long> _validSpotCharacterMasterIds = new();
     private HashSet<long> _validTalkMasterIds = new();
     private HashSet<long> _validSnsTimelineMasterIds = new();
     private SaveProfile _profile;
@@ -504,10 +505,14 @@ public sealed class SaveStore
 
         AddTagged(objects, 203, u.Id, _profile.SpotMeetingCharacterMasterIds.ToArray()); // SpotMeeting
 
-        long[] dailySpotIds = _profile.SpotCharacters.Take(5).Select(sc => sc.Id).ToArray();
+        IEnumerable<SpotCharacterRecord> validSpotChars = _validSpotCharacterMasterIds.Count > 0
+            ? _profile.SpotCharacters.Where(sc => _validSpotCharacterMasterIds.Contains(sc.SpotCharacterMasterId))
+            : _profile.SpotCharacters;
+
+        long[] dailySpotIds = validSpotChars.Take(5).Select(sc => sc.Id).ToArray();
         AddTagged(objects, 204, u.Id, 0, dailySpotIds); // SpotDaily
 
-        foreach (SpotCharacterRecord sc in _profile.SpotCharacters)
+        foreach (SpotCharacterRecord sc in validSpotChars)
         {
             AddTagged(objects, 206, sc.Id, sc.SpotCharacterMasterId, sc.FirstReadAt); // SpotCharacter
         }
@@ -868,6 +873,7 @@ public sealed class SaveStore
                 IndexGachaMasterLookupLocked(masterPkg.Objects);
                 _battleCatalog = MasterBattleCatalog.FromObjects(masterPkg.Objects);
                 _validCharacterSkillMasterIds = UnlockAllBuilder.CollectValidCharacterSkillIds(masterPkg.Objects);
+                _validSpotCharacterMasterIds = UnlockAllBuilder.CollectValidSpotCharacterIds(masterPkg.Objects);
                 _validTalkMasterIds = UnlockAllBuilder.CollectValidTalkIds(masterPkg.Objects);
                 _validSnsTimelineMasterIds = UnlockAllBuilder.CollectValidSnsTimelineIds(masterPkg.Objects);
             }
@@ -896,6 +902,12 @@ public sealed class SaveStore
 
                 if (_validCharacterSkillMasterIds.Count > 0 &&
                     loaded.CharacterSkills.RemoveAll(s => !_validCharacterSkillMasterIds.Contains(s.CharacterSkillMasterId)) > 0)
+                {
+                    modified = true;
+                }
+
+                if (_validSpotCharacterMasterIds.Count > 0 &&
+                    loaded.SpotCharacters.RemoveAll(s => !_validSpotCharacterMasterIds.Contains(s.SpotCharacterMasterId)) > 0)
                 {
                     modified = true;
                 }
@@ -1696,5 +1708,83 @@ public sealed class SaveStore
             SaveToDiskLocked();
             return _profile.EnableJpCollabPreview;
         }
+    }
+
+    public bool IsDisableMosaicEnabled()
+    {
+        lock (_sync)
+        {
+            return _profile.DisableMosaic;
+        }
+    }
+
+    public bool SetDisableMosaicEnabled(bool enabled)
+    {
+        lock (_sync)
+        {
+            _profile.DisableMosaic = enabled;
+            SaveToDiskLocked();
+            return _profile.DisableMosaic;
+        }
+    }
+
+    public IReadOnlyDictionary<long, string> GetEventReruns()
+    {
+        lock (_sync)
+        {
+            return new Dictionary<long, string>(_profile.EventReruns);
+        }
+    }
+
+    public string? SetEventRerun(long eventId, DateTimeOffset? startUtc)
+    {
+        lock (_sync)
+        {
+            if (startUtc is DateTimeOffset ts)
+            {
+                string iso = ts.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss+00:00", System.Globalization.CultureInfo.InvariantCulture);
+                _profile.EventReruns[eventId] = iso;
+                SaveToDiskLocked();
+                return iso;
+            }
+
+            _profile.EventReruns.Remove(eventId);
+            SaveToDiskLocked();
+            return null;
+        }
+    }
+
+    public void ClearEventReruns()
+    {
+        lock (_sync)
+        {
+            _profile.EventReruns.Clear();
+            SaveToDiskLocked();
+        }
+    }
+
+    public int ResetLocationSequences(IReadOnlyCollection<long> locationIds)
+    {
+        if (locationIds.Count == 0)
+        {
+            return 0;
+        }
+
+        int updated = 0;
+        UpdateProfile(p =>
+        {
+            foreach (long locId in locationIds)
+            {
+                int idx = p.Locations.FindIndex(l => l.LocationMasterId == locId);
+                if (idx >= 0)
+                {
+                    p.Locations[idx] = p.Locations[idx] with { MaxSequence = 0 };
+                    updated++;
+                }
+            }
+
+            return updated > 0;
+        });
+        return updated;
     }
 }

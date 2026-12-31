@@ -294,7 +294,8 @@ public static partial class EpisodeAvailability
         IReadOnlySet<long> localSceneIds,
         IReadOnlySet<long>? gitHubSceneIds,
         IReadOnlySet<long>? missingFromGitHubIds,
-        bool enableJpCollabPreview = false)
+        bool enableJpCollabPreview = false,
+        IReadOnlyDictionary<long, string>? eventReruns = null)
     {
         MasterDataPackage pkg = ApiEnvelope.DecodeMasterData(rawMasterBytes);
         IReadOnlyList<object?> objects = pkg.Objects;
@@ -321,6 +322,7 @@ public static partial class EpisodeAvailability
 
         var objectList = objects is List<object?> existingList ? existingList : new List<object?>(objects);
         bool changed = JpCollabOverlay.Apply(objectList, scenesByEpisode.ContainsKey, enableJpCollabPreview);
+        changed |= EventScheduleOverlay.Apply(objectList, eventReruns);
         objects = objectList;
         var memoryStatus = new Dictionary<long, EpisodeBinStatus>();
         foreach (object? entry in objects)

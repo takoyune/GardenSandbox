@@ -632,6 +632,8 @@ public sealed class SaveProfile
     public List<SnsPostBranchSelectionRecord> SnsPostBranchSelections { get; set; } = new();
     public string? MasterDataVersion { get; set; }
     public bool EnableJpCollabPreview { get; set; }
+    public bool DisableMosaic { get; set; }
+    public Dictionary<long, string> EventReruns { get; set; } = new();
 
     public static SaveProfile CreateSyntheticDefault() => new()
     {
@@ -706,5 +708,7 @@ public sealed class SaveProfile
         SnsPostBranchSelections = new List<SnsPostBranchSelectionRecord>(SnsPostBranchSelections),
         MasterDataVersion = MasterDataVersion,
         EnableJpCollabPreview = EnableJpCollabPreview,
+        DisableMosaic = DisableMosaic,
+        EventReruns = new Dictionary<long, string>(EventReruns),
     };
 }

@@ -652,6 +652,33 @@ public class SaveStoreTests : IDisposable
         Assert.Single(fresh.CharacterSkills, s => s.CharacterSkillMasterId == 1002011L);
     }
 
+    [Fact]
+    public void UnlockAllBuilderAndSaveStore_FilterSpotCharactersMissingFromCharacterMaster()
+    {
+        string savePath = Path.Combine(_tempDir, "spot_char_save.json");
+        string masterPath = Path.Combine(_tempDir, "spot_char_master.bin");
+
+        var masterRows = new List<object?[]>
+        {
+            new object?[] { 41, new object?[] { 100L, "Meru Momozono" } },
+            new object?[] { 53, new object?[] { 100201L, 100L, true, "Meru", 1, 3, 1, 1 } },
+            new object?[] { 201, new object?[] { 1002011L, 100L, 100201L } },
+            new object?[] { 201, new object?[] { 1413011L, 600L, 135301L } }, // stripped collab char
+        };
+        WriteMasterFile(masterPath, masterRows, "1.0.82-spot");
+
+        var store = new SaveStore(savePath, masterPath);
+        SaveProfile loaded = store.GetProfile();
+        Assert.Contains(loaded.SpotCharacters, s => s.SpotCharacterMasterId == 1002011L);
+        Assert.DoesNotContain(loaded.SpotCharacters, s => s.SpotCharacterMasterId == 1413011L);
+
+        List<object?[]> emittedSpotChars = store.GetUserDataObjects()
+            .Where(o => Convert.ToInt32(o[0]) == 206)
+            .ToList();
+        Assert.Single(emittedSpotChars);
+        Assert.Equal(1002011L, Convert.ToInt64(((object?[])emittedSpotChars[0][1]!)[1]));
+    }
+
     private static void WriteMasterFile(string masterPath, List<object?[]> masterRows, string version)
     {
         var package = new object[] { masterRows, version };

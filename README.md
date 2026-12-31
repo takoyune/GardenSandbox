@@ -195,3 +195,40 @@ dotnet test PrivateServer.sln
 ```
 
 See [PRIVATE_SERVER_API_GUIDE.md](PRIVATE_SERVER_API_GUIDE.md) for endpoint and protocol details.
+
+## Optional Offline QoL Patches (`[SandboxQoL]`)
+
+When launched with `--private-server`, `PrivateServerRedirect` also provides optional offline-only quality-of-life and Steam-restoration toggles in `BepInEx\config\local.mlgg.privateserver.redirect.cfg`:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `EnableSkipUnlock` | `true` | Always allow the battle Skip button (including Maze) |
+| `AutoSkipBattle` | `false` | Automatically trigger Skip as soon as a battle allows it |
+| `UnlockAnsweredChoices` | `true` | Keep already-answered route/dialogue choices selectable in-game |
+| `EnableSteamRestore` | `true` | Switch `/Guard/` → `/Default/` and `/XG/` → `/X/` asset paths, set `GameRating = Rated`, and enable cockpit view |
+| `DisableMosaic` | `false` | Disable the dynamic mosaic renderer pass keyword |
+
+These patches never activate in live mode (without `--private-server`).
+
+## Credits
+
+- [GirlsGarden/GardenHook](https://github.com/GirlsGarden/GardenHook) — inspiration and community discovery of the battle skip, scenario choice, Steam restoration, and mosaic renderer hook targets. Implemented independently here as a clean-room BepInEx/reflection patch set.
+
+## How `Manage_Choices` (`v1.4.0`) Connects
+
+```mermaid
+flowchart LR
+    UI["Manage_Choices Web UI (/sandbox/choices-ui)"]
+    SAVE["private_save.json (SaveStore)"]
+    MD["master_data.bin (Read-Only on Disk)"]
+    OV["In-Memory Overlays (JpCollab + EventSchedule)"]
+    PLG["PrivateServerRedirect (BepInEx, --private-server)"]
+    GAME["Game Client"]
+
+    UI -->|"Story Choices / Main Quest / JP Preview / QoL / Events"| SAVE
+    SAVE --> OV
+    MD --> OV
+    OV -->|"Annotated MasterData"| GAME
+    SAVE -->|"GET /sandbox/qol"| PLG
+    PLG -->|"Skip / Unlock Choices / Steam Restore / Mosaic"| GAME
+```

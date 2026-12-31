@@ -46,6 +46,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "        Write-Host '';" ^
   "        Write-Host ('[UPDATE] New GardenSandbox version available: v' + $curRaw + ' -> v' + $latRaw) -ForegroundColor Yellow;" ^
   "        Write-Host '         Download: https://github.com/takoyune/GardenSandbox/releases/latest' -ForegroundColor Yellow;" ^
+  "        try {" ^
+  "          $rel = Invoke-RestMethod -Uri ('https://api.github.com/repos/takoyune/GardenSandbox/releases/tags/v' + $latRaw) -Headers @{ 'User-Agent' = 'GardenSandbox-Launcher' } -TimeoutSec 3 -UseBasicParsing;" ^
+  "          if ($rel -and $rel.body) {" ^
+  "            Write-Host '';" ^
+  "            Write-Host ('What''s new in v' + $latRaw + ':') -ForegroundColor Cyan;" ^
+  "            ($rel.body -split '\r?\n' | Where-Object { $_.Trim() -ne '' } | Select-Object -First 12) | ForEach-Object { Write-Host ('  ' + $_) };" ^
+  "            Write-Host '';" ^
+  "          }" ^
+  "        } catch {}" ^
   "        $ans = Read-Host '         Run Update_GardenSandbox.bat now? [y/N]';" ^
   "        if ($ans -match '^(y|yes)$') { exit 42 }" ^
   "        Write-Host '';" ^

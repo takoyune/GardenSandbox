@@ -38,12 +38,14 @@ public static class CdnProxyEndpoints
                             httpClientFactory,
                             ct);
                     bool enableJpCollab = saveStore.IsJpCollabPreviewEnabled();
+                    IReadOnlyDictionary<long, string> eventReruns = saveStore.GetEventReruns();
                     byte[] annotated = PrivateServer.State.EpisodeAvailability.AnnotateMasterDataBytes(
                         bytes,
                         localIds,
                         ghIds,
                         missingIds,
-                        enableJpCollab);
+                        enableJpCollab,
+                        eventReruns);
                     loggerFactory.CreateLogger("PrivateServer.EpisodeAvailability")
                         .LogInformation(
                             "master_data.bin annotate: local={Local} gh={Gh} missing={Missing} jpCollab={JpCollab} inLen={InLen} outLen={OutLen}",

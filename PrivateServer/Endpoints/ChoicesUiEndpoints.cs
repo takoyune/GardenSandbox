@@ -46,6 +46,27 @@ public static class ChoicesUiEndpoints
         string thumbsDir = string.IsNullOrWhiteSpace(cacheRoot)
             ? string.Empty
             : Path.Combine(Path.GetFullPath(cacheRoot), "choice_thumbs");
+        string eventThumbsDir = string.IsNullOrWhiteSpace(cacheRoot)
+            ? string.Empty
+            : Path.Combine(Path.GetFullPath(cacheRoot), "event_thumbs");
+
+        app.MapGet("/sandbox/events/thumb/{eventId:long}.png", (long eventId) =>
+        {
+            if (eventId <= 0 || string.IsNullOrEmpty(eventThumbsDir))
+            {
+                return Results.NotFound();
+            }
+
+            string path = Path.GetFullPath(Path.Combine(eventThumbsDir, $"{eventId}.png"));
+            string prefix = eventThumbsDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+            {
+                return Results.NotFound();
+            }
+
+            return Results.File(path, "image/png");
+        });
 
         app.MapGet("/sandbox/choices/thumb/{episodeId:long}.png", (long episodeId) =>
         {
@@ -227,12 +248,128 @@ public static class ChoicesUiEndpoints
             return Results.Json(new { ok = true, enabled });
         });
 
+        app.MapGet("/sandbox/qol", (SaveStore saveStore) =>
+            Results.Json(new
+            {
+                disableMosaic = saveStore.IsDisableMosaicEnabled(),
+            }));
+
+        app.MapPost("/sandbox/qol/toggle", (QolToggleRequest req, SaveStore saveStore) =>
+        {
+            bool disableMosaic = saveStore.SetDisableMosaicEnabled(req.DisableMosaic);
+            return Results.Json(new { ok = true, disableMosaic });
+        });
+
+        var eventsGate = new object();
+        IReadOnlyList<EventScheduleInfo>? cachedEvents = null;
+
+        IReadOnlyList<EventScheduleInfo> GetEvents()
+        {
+            if (cachedEvents is not null)
+            {
+                return cachedEvents;
+            }
+
+            lock (eventsGate)
+            {
+                if (cachedEvents is not null)
+                {
+                    return cachedEvents;
+                }
+
+                if (!File.Exists(masterDataPath))
+                {
+                    cachedEvents = Array.Empty<EventScheduleInfo>();
+                    return cachedEvents;
+                }
+
+                byte[] raw = File.ReadAllBytes(masterDataPath);
+                MasterDataPackage pkg = ApiEnvelope.DecodeMasterData(raw);
+                cachedEvents = EventScheduleOverlay.ExtractEvents(pkg.Objects);
+                return cachedEvents;
+            }
+        }
+
+        app.MapGet("/sandbox/events", (string? q, SaveStore saveStore) =>
+        {
+            IReadOnlyDictionary<long, string> reruns = saveStore.GetEventReruns();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            string term = (q ?? string.Empty).Trim();
+
+            var items = GetEvents()
+                .Where(e => string.IsNullOrEmpty(term)
+                    || e.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || e.EventId.ToString().Contains(term, StringComparison.OrdinalIgnoreCase))
+                .Select(e =>
+                {
+                    reruns.TryGetValue(e.EventId, out string? rerunStart);
+                    double durationDays = Math.Max(0, (e.EndAt - e.StartAt).TotalDays);
+                    string status = rerunStart is not null
+                        ? "rerun"
+                        : now < e.StartAt ? "upcoming" : (now <= e.EndAt ? "active" : "ended");
+                    return new
+                    {
+                        eventId = e.EventId,
+                        eventGroupId = e.EventGroupId,
+                        name = e.Name,
+                        eventType = e.EventType,
+                        originalStart = e.StartAt.ToString("yyyy-MM-dd"),
+                        originalEnd = e.EndAt.ToString("yyyy-MM-dd"),
+                        durationDays = Math.Round(durationDays, 1),
+                        rerunStart,
+                        status,
+                    };
+                })
+                .ToList();
+
+            return Results.Json(new { events = items });
+        });
+
+        app.MapPost("/sandbox/events/rerun", (EventRerunRequest req, SaveStore saveStore) =>
+        {
+            if (req.EventId <= 0)
+            {
+                return Results.BadRequest(new { error = "eventId must be > 0" });
+            }
+
+            DateTimeOffset? startUtc = req.Enabled ? new DateTimeOffset(DateTimeOffset.UtcNow.Date, TimeSpan.Zero) : null;
+            string? rerunStart = saveStore.SetEventRerun(req.EventId, startUtc);
+            return Results.Json(new { ok = true, eventId = req.EventId, rerunStart });
+        });
+
+        app.MapPost("/sandbox/events/reset", (SaveStore saveStore) =>
+        {
+            saveStore.ClearEventReruns();
+            return Results.Json(new { ok = true });
+        });
+
+        app.MapPost("/sandbox/events/reset-progress", (EventProgressResetRequest req, SaveStore saveStore) =>
+        {
+            if (req.EventId <= 0)
+            {
+                return Results.BadRequest(new { error = "eventId must be > 0" });
+            }
+
+            if (!File.Exists(masterDataPath))
+            {
+                return Results.NotFound(new { error = "master_data.bin not found" });
+            }
+
+            MasterDataPackage pkg = ApiEnvelope.DecodeMasterDataFile(masterDataPath);
+            IReadOnlyList<long> locIds = EventScheduleOverlay.ExtractEventLocationIds(pkg.Objects, req.EventId);
+            int resetCount = saveStore.ResetLocationSequences(locIds);
+            return Results.Json(new { ok = true, eventId = req.EventId, locations = locIds, resetCount });
+        });
+
         app.MapGet("/sandbox/choices-ui", () => Results.Content(ChoicesUiHtml, "text/html; charset=utf-8"));
 
         return app;
     }
 
     public sealed record JpCollabToggleRequest(bool Enabled);
+    public sealed record QolToggleRequest(bool DisableMosaic);
+    public sealed record EventRerunRequest(long EventId, bool Enabled);
+    public sealed record EventProgressResetRequest(long EventId);
 
     public static Dictionary<long, List<ChoiceOptionDto>> ExtractBranchOptions(IReadOnlyList<object?> objects) =>
         BuildCatalog(objects).OptionsByBranch;
@@ -821,6 +958,8 @@ public static class ChoicesUiEndpoints
     <button id="tab-choices" class="tab active" onclick="switchTab('choices')">Story Choices</button>
     <button id="tab-mq" class="tab" onclick="switchTab('mq')">Main Quest</button>
     <button id="tab-jp" class="tab" onclick="switchTab('jp')">JP Preview</button>
+    <button id="tab-qol" class="tab" onclick="switchTab('qol')">QoL</button>
+    <button id="tab-events" class="tab" onclick="switchTab('events')">Events</button>
   </div>
 
   <div id="panel-choices" class="panel active">
@@ -842,6 +981,39 @@ public static class ChoicesUiEndpoints
         <button id="jp-toggle-btn" class="btn" onclick="toggleJpCollab()">Toggle</button>
       </div>
       <div id="jp-entries" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <div id="panel-qol" class="panel">
+    <div class="mq-card">
+      <div style="font-size:15px;font-weight:500;margin-bottom:4px;">Disable Dynamic Mosaic</div>
+      <div class="hint" style="margin-bottom:14px;">Off by default. Skips the real-time Unity mosaic shader pass (<code>MosaicRendererFeature</code>) on <code>--private-server</code> only. Cannot remove pixels baked into textures. Restart the game after toggling.</div>
+      <div class="mq-row">
+        <span>Status: <strong id="mosaic-status">Loading...</strong></span>
+        <button id="mosaic-toggle-btn" class="btn" onclick="toggleDisableMosaic()">Toggle</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel-events" class="panel">
+    <div class="mq-card">
+      <div style="font-size:15px;font-weight:500;margin-bottom:4px;">Event Re-run (In-Memory Schedule)</div>
+      <div class="hint" style="margin-bottom:14px;">Shifts any time-limited event's start date to today in memory while keeping its original length. Never modifies <code>master_data.bin</code> on disk. Restart the game to apply.</div>
+      <div id="ev-cats" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+        <button class="btn ev-cat active" data-cat="story" onclick="setEventCat('story')">Story</button>
+        <button class="btn btn-quiet ev-cat" data-cat="raid" onclick="setEventCat('raid')">Boss / Raid</button>
+        <button class="btn btn-quiet ev-cat" data-cat="maze" onclick="setEventCat('maze')">Maze</button>
+        <button class="btn btn-quiet ev-cat" data-cat="comp" onclick="setEventCat('comp')">Group / Comp</button>
+        <button class="btn btn-quiet ev-cat" data-cat="char" onclick="setEventCat('char')">Characters</button>
+        <button class="btn btn-quiet ev-cat" data-cat="other" onclick="setEventCat('other')">Other</button>
+        <button class="btn btn-quiet ev-cat" data-cat="all" onclick="setEventCat('all')">All</button>
+      </div>
+      <div class="toolbar" style="margin-bottom:12px;">
+        <input id="ev-q" type="text" placeholder="Filter by event name or ID..." oninput="renderEvents()" />
+        <button class="btn btn-quiet" onclick="resetAllEvents()">Reset all</button>
+      </div>
+      <div id="ev-count" class="hint" style="margin-bottom:10px;"></div>
+      <div id="ev-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
@@ -1139,11 +1311,174 @@ function switchTab(name) {
   document.getElementById('tab-choices').classList.toggle('active', name === 'choices');
   document.getElementById('tab-mq').classList.toggle('active', name === 'mq');
   document.getElementById('tab-jp').classList.toggle('active', name === 'jp');
+  document.getElementById('tab-qol').classList.toggle('active', name === 'qol');
+  document.getElementById('tab-events').classList.toggle('active', name === 'events');
   document.getElementById('panel-choices').classList.toggle('active', name === 'choices');
   document.getElementById('panel-mq').classList.toggle('active', name === 'mq');
   document.getElementById('panel-jp').classList.toggle('active', name === 'jp');
+  document.getElementById('panel-qol').classList.toggle('active', name === 'qol');
+  document.getElementById('panel-events').classList.toggle('active', name === 'events');
   if (name === 'mq') loadMainQuest();
   if (name === 'jp') loadJpCollab();
+  if (name === 'qol') loadQolSettings();
+  if (name === 'events') loadEvents();
+}
+
+let allEventsCache = [];
+let eventCat = 'story';
+
+function classifyEventType(t) {
+  if (t === 4) return { key: 'story', label: 'Story' };
+  if (t === 7) return { key: 'char', label: 'Character' };
+  if (t === 9) return { key: 'raid', label: 'Boss / Raid' };
+  if (t === 11) return { key: 'maze', label: 'Maze' };
+  if (t === 5 || t === 8 || t === 12) return { key: 'comp', label: 'Group / Comp' };
+  return { key: 'other', label: 'Other' };
+}
+
+function setEventCat(cat) {
+  eventCat = cat;
+  for (const b of document.querySelectorAll('.ev-cat')) {
+    const active = b.dataset.cat === cat;
+    b.classList.toggle('active', active);
+    b.classList.toggle('btn-quiet', !active);
+  }
+  renderEvents();
+}
+
+async function loadEvents() {
+  try {
+    const res = await fetch('/sandbox/events');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    allEventsCache = d.events || [];
+    renderEvents();
+  } catch (err) {
+    document.getElementById('ev-count').textContent = `Error: ${err.message}`;
+  }
+}
+
+function renderEvents() {
+  const q = (document.getElementById('ev-q')?.value || '').trim().toLowerCase();
+  const filtered = allEventsCache
+    .filter(ev => {
+      const cat = classifyEventType(ev.eventType);
+      if (eventCat !== 'all' && cat.key !== eventCat) return false;
+      if (!q) return true;
+      return ev.name.toLowerCase().includes(q) || String(ev.eventId).includes(q);
+    })
+    .sort((a, b) => {
+      if (a.status === 'rerun' && b.status !== 'rerun') return -1;
+      if (b.status === 'rerun' && a.status !== 'rerun') return 1;
+      return b.originalStart.localeCompare(a.originalStart) || a.eventId - b.eventId;
+    });
+
+  const totalReruns = allEventsCache.filter(e => e.status === 'rerun').length;
+  document.getElementById('ev-count').textContent = `Showing ${filtered.length} of ${allEventsCache.length} event(s) · ${totalReruns} re-run active`;
+  const wrap = document.getElementById('ev-list');
+  wrap.replaceChildren();
+  for (const ev of filtered) {
+    const cat = classifyEventType(ev.eventType);
+    const row = document.createElement('div');
+    row.className = 'card';
+    row.style.cssText = 'padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px;';
+    const left = document.createElement('div');
+    left.style.cssText = 'display:flex;align-items:center;gap:12px;min-width:0;flex:1;';
+    if (cat.key === 'story') {
+      const thumb = document.createElement('img');
+      thumb.src = `/sandbox/events/thumb/${ev.eventId}.png`;
+      thumb.alt = ev.name;
+      thumb.loading = 'lazy';
+      thumb.style.cssText = 'width:130px;height:56px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#1a1c23;';
+      thumb.onerror = () => { thumb.style.display = 'none'; };
+      left.appendChild(thumb);
+    }
+    const info = document.createElement('div');
+    info.style.minWidth = '0';
+    const title = document.createElement('div');
+    title.style.fontWeight = '500';
+    title.textContent = `${ev.name} (#${ev.eventId})`;
+    const meta = document.createElement('div');
+    meta.className = 'hint';
+    const label = ev.status === 'rerun' ? `RERUN ON (from ${ev.rerunStart.slice(0,10)})` : ev.status.toUpperCase();
+    meta.textContent = `[${cat.label}] ${ev.originalStart} → ${ev.originalEnd} (${ev.durationDays}d) · ${label}`;
+    info.appendChild(title);
+    info.appendChild(meta);
+    left.appendChild(info);
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:6px;flex-shrink:0;';
+    if (ev.eventType !== 5 && ev.eventType !== 12 && ev.eventType !== 14) {
+      const rstBtn = document.createElement('button');
+      rstBtn.className = 'btn btn-quiet';
+      rstBtn.textContent = 'Reset Clear';
+      rstBtn.onclick = () => resetEventProgress(ev.eventId);
+      actions.appendChild(rstBtn);
+    }
+    const btn = document.createElement('button');
+    btn.className = ev.status === 'rerun' ? 'btn btn-quiet' : 'btn';
+    btn.textContent = ev.status === 'rerun' ? 'Reset' : 'Re-run Today';
+    btn.onclick = () => toggleEventRerun(ev.eventId, ev.status !== 'rerun');
+    actions.appendChild(btn);
+    row.appendChild(left);
+    row.appendChild(actions);
+    wrap.appendChild(row);
+  }
+}
+
+async function toggleEventRerun(eventId, enabled) {
+  try {
+    await apiPost('/sandbox/events/rerun', { eventId, enabled });
+    toast(enabled ? `Event #${eventId} set to re-run today — restart game to apply` : `Event #${eventId} restored to original dates`);
+    await loadEvents();
+  } catch (err) {
+    toast(`Failed: ${err.message}`);
+  }
+}
+
+async function resetEventProgress(eventId) {
+  try {
+    const res = await apiPost('/sandbox/events/reset-progress', { eventId });
+    const data = await res.json();
+    toast(`Reset ${data.resetCount} stage group(s) for event #${eventId} — restart game to replay`);
+  } catch (err) {
+    toast(`Failed: ${err.message}`);
+  }
+}
+
+async function resetAllEvents() {
+  try {
+    await apiPost('/sandbox/events/reset', {});
+    toast('All event overrides cleared — restart game to apply');
+    await loadEvents();
+  } catch (err) {
+    toast(`Failed: ${err.message}`);
+  }
+}
+
+let disableMosaicEnabled = false;
+
+async function loadQolSettings() {
+  try {
+    const res = await fetch('/sandbox/qol');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    disableMosaicEnabled = !!d.disableMosaic;
+    document.getElementById('mosaic-status').textContent = disableMosaicEnabled ? 'ON (restart game to apply)' : 'OFF (default)';
+    document.getElementById('mosaic-toggle-btn').textContent = disableMosaicEnabled ? 'Turn OFF' : 'Turn ON';
+  } catch (err) {
+    document.getElementById('mosaic-status').textContent = `Error: ${err.message}`;
+  }
+}
+
+async function toggleDisableMosaic() {
+  try {
+    const next = !disableMosaicEnabled;
+    await apiPost('/sandbox/qol/toggle', { disableMosaic: next });
+    toast(`Disable Dynamic Mosaic turned ${next ? 'ON' : 'OFF'} — restart game to apply`);
+    await loadQolSettings();
+  } catch (err) {
+    toast(`Failed to toggle Disable Mosaic: ${err.message}`);
+  }
 }
 
 let jpCollabEnabled = false;

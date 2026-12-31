@@ -107,7 +107,7 @@ public static class UnlockAllBuilder
         {
             profile.User.PlayerRank = collector.MaxPlayerRank;
         }
-        PopulateBaseAndSpot(profile, collector);
+        PopulateBaseAndSpot(profile, collector, masterObjects);
         PopulateTalks(profile, masterObjects);
         PopulateSnsTimelines(profile, masterObjects);
         PopulateSnsBranchSelections(profile, masterObjects);
@@ -208,6 +208,44 @@ public static class UnlockAllBuilder
                 profile.SnsTimelines.Add(new SnsTimelineRecord(tlId, tlId, Sequence: maxSeq, IsFinished: true));
             }
         }
+    }
+
+    public static HashSet<long> CollectValidSpotCharacterIds(IReadOnlyList<object?> masterObjects)
+    {
+        var validCharMasterIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterCharacterTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long charMasterId) &&
+                charMasterId > 0)
+            {
+                validCharMasterIds.Add(charMasterId);
+            }
+        }
+
+        var validSpotCharIds = new HashSet<long>();
+        foreach (object? entry in masterObjects)
+        {
+            if (TryReadTaggedRow(entry, out int tag, out object? row) &&
+                tag == MasterSpotCharacterTag &&
+                row is not null &&
+                TryReadLong(row, 0, "Id", out long spotCharMasterId) &&
+                spotCharMasterId > 0)
+            {
+                if (validCharMasterIds.Count > 0 &&
+                    TryReadLong(row, 2, "CharacterMasterId", out long reqCharId) &&
+                    !validCharMasterIds.Contains(reqCharId))
+                {
+                    continue;
+                }
+
+                validSpotCharIds.Add(spotCharMasterId);
+            }
+        }
+
+        return validSpotCharIds;
     }
 
     public static HashSet<long> CollectValidCharacterSkillIds(IReadOnlyList<object?> masterObjects)
@@ -1013,7 +1051,7 @@ public static class UnlockAllBuilder
         }
     }
 
-    private static void PopulateBaseAndSpot(SaveProfile profile, MasterCollection c)
+    private static void PopulateBaseAndSpot(SaveProfile profile, MasterCollection c, IReadOnlyList<object?> masterObjects)
     {
         var existingByItemId = new Dictionary<long, int>();
         for (int i = 0; i < profile.Items.Count; i++)
@@ -1101,8 +1139,17 @@ public static class UnlockAllBuilder
             profile.SpotMeetingCharacterMasterIds.AddRange(profile.Characters.Take(3).Select(ch => ch.CharacterMasterId));
         }
 
+        HashSet<long> validSpotCharIds = CollectValidSpotCharacterIds(masterObjects);
+        if (validSpotCharIds.Count > 0)
+        {
+            profile.SpotCharacters.RemoveAll(s => !validSpotCharIds.Contains(s.SpotCharacterMasterId));
+        }
+
         var seenSpotChars = new HashSet<long>(profile.SpotCharacters.Select(s => s.SpotCharacterMasterId));
-        foreach (long scId in OrDefault(c.IdLists[MasterSpotCharacterTag], 1002011L))
+        IEnumerable<long> spotCharSource = validSpotCharIds.Count > 0
+            ? validSpotCharIds.OrderBy(id => id)
+            : OrDefault(c.IdLists[MasterSpotCharacterTag], 1002011L);
+        foreach (long scId in spotCharSource)
         {
             if (seenSpotChars.Add(scId))
             {

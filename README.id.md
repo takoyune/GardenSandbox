@@ -195,3 +195,21 @@ dotnet test PrivateServer.sln
 ```
 
 Lihat [PRIVATE_SERVER_API_GUIDE.md](PRIVATE_SERVER_API_GUIDE.md) untuk detail endpoint dan protokol.
+
+## Patch QoL Offline Opsional (`[SandboxQoL]`)
+
+Saat dijalankan dengan `--private-server`, `PrivateServerRedirect` juga menyediakan toggle kualitas hidup (QoL) dan restorasi Steam khusus offline di `BepInEx\config\local.mlgg.privateserver.redirect.cfg`:
+
+| Key | Default | Deskripsi |
+| --- | --- | --- |
+| `EnableSkipUnlock` | `true` | Selalu izinkan tombol Skip di battle (termasuk Maze) |
+| `AutoSkipBattle` | `false` | Tekan Skip otomatis begitu battle mengizinkannya |
+| `UnlockAnsweredChoices` | `true` | Biarkan pilihan rute/dialog yang sudah dijawab tetap bisa dipilih di dalam game |
+| `EnableSteamRestore` | `true` | Ubah path aset `/Guard/` → `/Default/` dan `/XG/` → `/X/`, set `GameRating = Rated`, dan aktifkan tampilan cockpit |
+| `DisableMosaic` | `false` | Nonaktifkan keyword pass renderer mosaik dinamis |
+
+Patch ini tidak pernah aktif di mode live (tanpa `--private-server`).
+
+## Kredit
+
+- [GirlsGarden/GardenHook](https://github.com/GirlsGarden/GardenHook) — inspirasi dan temuan komunitas untuk target hook battle skip, pilihan skenario, restorasi Steam, dan mosaic renderer. Diimplementasikan ulang secara clean-room sebagai patch BepInEx/refleksi di proyek ini.
