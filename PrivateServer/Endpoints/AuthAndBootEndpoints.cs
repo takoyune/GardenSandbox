@@ -38,11 +38,11 @@ public static class AuthAndBootEndpoints
             return Results.Json(new { result });
         });
 
-        app.MapPost("/api/Account/erolabs/auth", (SaveStore saveStore) =>
+        IResult BuildAuthResult(SaveStore saveStore)
         {
             SaveProfile profile = saveStore.GetProfile();
             object?[] accountToken = { 1, "local-auth-token", false };
-            object?[] erolabsAuthResult =
+            object?[] authResult =
             {
                 accountToken,
                 false,                               // IsMaintenance
@@ -56,8 +56,17 @@ public static class AuthAndBootEndpoints
                 null,                                // GameAccountId
             };
 
-            return MsgPackOk(erolabsAuthResult);
-        });
+            return MsgPackOk(authResult);
+        }
+
+        app.MapPost("/api/Account/erolabs/auth", (SaveStore saveStore) => BuildAuthResult(saveStore));
+        app.MapPost("/api/Account/steamworks/auth", (SaveStore saveStore) => BuildAuthResult(saveStore));
+        app.MapPost("/api/Account/Dmm/auth", (SaveStore saveStore) => BuildAuthResult(saveStore));
+        app.MapPost("/api/Account/dmmClient/auth", (SaveStore saveStore) => BuildAuthResult(saveStore));
+
+        app.MapPost("/api/steamworks/canStart", () => MsgPackOk(true));
+        app.MapGet("/api/steamworks/canStart", () => MsgPackOk(true));
+        app.MapPost("/api/steamworks/finalizePayments", () => MsgPackOk(Array.Empty<object?>()));
 
         app.MapGet("/api/worlds", (SaveStore saveStore) =>
         {

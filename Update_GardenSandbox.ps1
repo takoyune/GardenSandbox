@@ -45,22 +45,39 @@ $isLite = (Test-Path $dllPath) -and (Test-Path $exePath) -and ((Get-Item $exePat
 $assetName = if ($isLite) { 'GardenSandbox-win-x64-dotnet10.zip' } else { 'GardenSandbox-win-x64.zip' }
 $downloadUrl = "https://github.com/$repo/releases/latest/download/$assetName"
 
-Write-Host ("Local version : {0}" -f $(if ($localVer) { $localVer } else { 'not installed' }))
-Write-Host ("Latest release: {0} ({1})" -f $tag, $assetName)
+Write-Host ''
+Write-Host '  +----------------------------------------------------------+' -ForegroundColor DarkCyan
+Write-Host ('  |  GardenSandbox Update: {0} -> {1}' -f $(if ($localVer) { $localVer } else { 'none' }), $tag).PadRight(61) + '|' -ForegroundColor Cyan
+Write-Host ('  |  Package: ' + $assetName).PadRight(61) + '|' -ForegroundColor DarkGray
+Write-Host '  +----------------------------------------------------------+' -ForegroundColor DarkCyan
 
 try {
     $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $headers -TimeoutSec 4 -UseBasicParsing
     if ($rel -and $rel.body) {
         Write-Host ''
-        Write-Host "What's new in $tag`:" -ForegroundColor Cyan
-        $rel.body -split "`r?`n" | Where-Object { $_.Trim() -ne '' } | Select-Object -First 25 | ForEach-Object {
-            Write-Host "  $_"
+        Write-Host "  What's new in $tag" -ForegroundColor Yellow
+        Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGray
+        foreach ($rawLine in ($rel.body -split "`r?`n")) {
+            $line = $rawLine.Trim()
+            if (-not $line -or $line -match '^##\s+GardenSandbox') { continue }
+            $line = $line -replace '\[([^\]]+)\]\([^\)]+\)', '$1'
+            $line = $line -replace '`([^`]+)`', '$1'
+            $line = $line -replace '\*\*([^*]+)\*\*', '$1'
+            $line = $line -replace '\*([^*]+)\*', '$1'
+            if ($line -match '^#{1,4}\s+(.+)$') {
+                Write-Host ''
+                Write-Host ('  ' + $Matches[1]) -ForegroundColor Cyan
+            } elseif ($line -match '^-\s+(.+)$') {
+                Write-Host ('   * ' + $Matches[1]) -ForegroundColor Gray
+            } else {
+                Write-Host ('   ' + $line) -ForegroundColor Gray
+            }
         }
         Write-Host ''
     }
 } catch {}
 
-$ans = Read-Host 'Download and install this update now? [Y/n]'
+$ans = Read-Host '  Download and install this update now? [Y/n]'
 if ($ans -match '^(n|no)$') {
     Write-Host 'Cancelled.'
     exit 0

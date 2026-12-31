@@ -8,8 +8,11 @@ if not exist "private_server.exe" (
     exit /b 1
 )
 
-if not exist "muv_luv_girlsgardenx_cl.exe" (
-    echo [ERROR] muv_luv_girlsgardenx_cl.exe not found in "%~dp0".
+set "GAME_EXE="
+if exist "muv_luv_girlsgardenx_cl.exe" set "GAME_EXE=muv_luv_girlsgardenx_cl.exe"
+if not defined GAME_EXE if exist "muv_luv_girlsgarden_cl.exe" set "GAME_EXE=muv_luv_girlsgarden_cl.exe"
+if not defined GAME_EXE (
+    echo [ERROR] Neither muv_luv_girlsgardenx_cl.exe ^(EROLABS^) nor muv_luv_girlsgarden_cl.exe ^(Steam^) found in "%~dp0".
     pause
     exit /b 1
 )
@@ -44,18 +47,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "      $latRaw = $Matches[1];" ^
   "      if ([version]$latRaw -gt [version]$curRaw) {" ^
   "        Write-Host '';" ^
-  "        Write-Host ('[UPDATE] New GardenSandbox version available: v' + $curRaw + ' -> v' + $latRaw) -ForegroundColor Yellow;" ^
-  "        Write-Host '         Download: https://github.com/takoyune/GardenSandbox/releases/latest' -ForegroundColor Yellow;" ^
+  "        Write-Host '  +----------------------------------------------------------+' -ForegroundColor DarkCyan;" ^
+  "        Write-Host (('  |  Update available: v' + $curRaw + ' -> v' + $latRaw).PadRight(61) + '|') -ForegroundColor Cyan;" ^
+  "        Write-Host '  |  https://github.com/takoyune/GardenSandbox/releases      |' -ForegroundColor DarkGray;" ^
+  "        Write-Host '  +----------------------------------------------------------+' -ForegroundColor DarkCyan;" ^
   "        try {" ^
   "          $rel = Invoke-RestMethod -Uri ('https://api.github.com/repos/takoyune/GardenSandbox/releases/tags/v' + $latRaw) -Headers @{ 'User-Agent' = 'GardenSandbox-Launcher' } -TimeoutSec 3 -UseBasicParsing;" ^
   "          if ($rel -and $rel.body) {" ^
   "            Write-Host '';" ^
-  "            Write-Host ('What''s new in v' + $latRaw + ':') -ForegroundColor Cyan;" ^
-  "            ($rel.body -split '\r?\n' | Where-Object { $_.Trim() -ne '' } | Select-Object -First 12) | ForEach-Object { Write-Host ('  ' + $_) };" ^
+  "            Write-Host ('  What''s new in v' + $latRaw) -ForegroundColor Yellow;" ^
+  "            Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGray;" ^
+  "            $shown = 0;" ^
+  "            foreach ($rawLine in ($rel.body -split '\r?\n')) {" ^
+  "              $ln = $rawLine.Trim();" ^
+  "              if (-not $ln -or $ln -match '^##\s+GardenSandbox') { continue };" ^
+  "              $ln = $ln -replace '\[([^\]]+)\]\([^\)]+\)', '$1' -replace '\x60([^\x60]+)\x60', '$1' -replace '\*\*([^*]+)\*\*', '$1' -replace '\*([^*]+)\*', '$1';" ^
+  "              if ($ln -match '^#{1,4}\s+(.+)$') { Write-Host ''; Write-Host ('  ' + $Matches[1]) -ForegroundColor Cyan }" ^
+  "              elseif ($ln -match '^-\s+(.+)$') { Write-Host ('   * ' + $Matches[1]) -ForegroundColor Gray; $shown++ }" ^
+  "              if ($shown -ge 10) { Write-Host '   ... (see GitHub release page for full notes)' -ForegroundColor DarkGray; break }" ^
+  "            }" ^
   "            Write-Host '';" ^
   "          }" ^
   "        } catch {}" ^
-  "        $ans = Read-Host '         Run Update_GardenSandbox.bat now? [y/N]';" ^
+  "        $ans = Read-Host '  Run Update_GardenSandbox.bat now? [y/N]';" ^
   "        if ($ans -match '^(y|yes)$') { exit 42 }" ^
   "        Write-Host '';" ^
   "      }" ^
@@ -81,8 +95,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  }" ^
   "  if (-not $ready) { throw 'Timed out waiting for private_server.exe on port 5055. Check private_server.log.' }" ^
   "  (Get-Content 'doorstop_config.ini') -replace '^enabled\s*=\s*false','enabled = true' | Set-Content 'doorstop_config.ini';" ^
-  "  Write-Host 'Launching muv_luv_girlsgardenx_cl.exe --private-server...';" ^
-  "  $game = Start-Process -FilePath '%~dp0muv_luv_girlsgardenx_cl.exe' -ArgumentList '--private-server' -WorkingDirectory '%~dp0' -PassThru;" ^
+  "  Write-Host 'Launching %GAME_EXE% --private-server...';" ^
+  "  $game = Start-Process -FilePath '%~dp0%GAME_EXE%' -ArgumentList '--private-server' -WorkingDirectory '%~dp0' -PassThru;" ^
   "  $game.WaitForExit();" ^
   "} finally {" ^
   "  Write-Host 'Restoring stock doorstop_config.ini (enabled = false) and stopping private_server.exe...';" ^
