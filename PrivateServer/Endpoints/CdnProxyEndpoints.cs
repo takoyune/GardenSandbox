@@ -126,7 +126,8 @@ public static class CdnProxyEndpoints
                 return Results.BadRequest("Invalid CDN path.");
             }
 
-            if (File.Exists(localPath))
+            bool isMutableDirectText = normalizedUrlPath.Contains("/LocalizeStrings/", StringComparison.OrdinalIgnoreCase);
+            if (!isMutableDirectText && File.Exists(localPath))
             {
                 byte[] cachedBytes = await File.ReadAllBytesAsync(localPath, ct);
                 if (IsValidBundleOrAsset(cachedBytes, normalizedUrlPath))
@@ -144,6 +145,12 @@ public static class CdnProxyEndpoints
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException)
             {
+                if (isMutableDirectText && File.Exists(localPath))
+                {
+                    byte[] staleBytes = await File.ReadAllBytesAsync(localPath, ct);
+                    return CdnBytesResult(resp, staleBytes, normalizedUrlPath);
+                }
+
                 if (TryFindSiblingBundleCache(fullCacheRoot, normalizedUrlPath, out string offlineSiblingPath))
                 {
                     byte[] siblingBytes = await File.ReadAllBytesAsync(offlineSiblingPath, ct);
@@ -160,6 +167,12 @@ public static class CdnProxyEndpoints
             {
                 if (!upstreamResp.IsSuccessStatusCode)
                 {
+                    if (isMutableDirectText && File.Exists(localPath))
+                    {
+                        byte[] staleBytes = await File.ReadAllBytesAsync(localPath, ct);
+                        return CdnBytesResult(resp, staleBytes, normalizedUrlPath);
+                    }
+
                     if (TryFindSiblingBundleCache(fullCacheRoot, normalizedUrlPath, out string fallbackSiblingPath))
                     {
                         byte[] siblingBytes = await File.ReadAllBytesAsync(fallbackSiblingPath, ct);

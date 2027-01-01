@@ -67,6 +67,13 @@ public static class AuthAndBootEndpoints
         app.MapPost("/api/steamworks/canStart", () => MsgPackOk(true));
         app.MapGet("/api/steamworks/canStart", () => MsgPackOk(true));
         app.MapPost("/api/steamworks/finalizePayments", () => MsgPackOk(Array.Empty<object?>()));
+        app.MapPost("/api/erolabs/finalizePayments", () => MsgPackOk(Array.Empty<object?>()));
+
+        // Mini-game endpoints (eatRun, stepClimb, waterfallDodge)
+        app.MapPost("/api/miniGame/{id:long}/{mode}/start", (long id, string mode) => MsgPackOk(Array.Empty<object?>()));
+        app.MapPost("/api/miniGame/{id:long}/{mode}/end", (long id, string mode) => MsgPackOk(Array.Empty<object?>()));
+        app.MapGet("/api/miniGame/{id:long}/{mode}/ranking/inCircle", (long id, string mode) => MsgPackOk(Array.Empty<object?>()));
+        app.MapGet("/api/miniGame/{id:long}/ranking/inCircle", (long id) => MsgPackOk(Array.Empty<object?>()));
 
         app.MapGet("/api/worlds", (SaveStore saveStore) =>
         {
